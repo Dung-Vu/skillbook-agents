@@ -9,7 +9,7 @@
     "fix:skills": "node --experimental-strip-types scripts/autofix-skills.ts",
     "new:skill": "node --experimental-strip-types scripts/new-skill.ts",
     "build": "pnpm run validate:skills && next build",
-    "start": "next start",
+    "start": "next start --hostname 0.0.0.0",
     "lint": "eslint",
     "test:e2e": "playwright test"
   },

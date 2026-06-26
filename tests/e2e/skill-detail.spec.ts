@@ -55,6 +55,12 @@ test.describe("Skill Detail Page UX & Interactions", () => {
     // Grant clipboard read permission
     await context.grantPermissions(["clipboard-read", "clipboard-write"]);
 
+    // Switch language to English (EN) to ensure code blocks are loaded
+    const enButton = page.locator("button[title='Switch to English']").first();
+    if (await enButton.isVisible()) {
+      await enButton.click();
+    }
+
     // 1. Verify code-block-wrapper and copy buttons exist
     await page.waitForSelector(".code-block-wrapper");
     const wrappers = page.locator(".code-block-wrapper");
@@ -63,14 +69,14 @@ test.describe("Skill Detail Page UX & Interactions", () => {
     const firstWrapper = wrappers.first();
     const copyBtn = firstWrapper.locator(".copy-button");
     await expect(copyBtn).toBeVisible();
-    await expect(copyBtn).toContainText("Sao chép");
+    await expect(copyBtn).toContainText("Copy");
 
     // Get code content
     const codeText = await firstWrapper.locator("code").evaluate(el => el.textContent || "");
 
     // 2. Click Copy and verify visual feedback
     await copyBtn.click();
-    await expect(copyBtn).toContainText("Đã sao chép!");
+    await expect(copyBtn).toContainText("Copied!");
 
     // Verify clipboard content
     const clipboardContent = await page.evaluate(() => navigator.clipboard.readText());
@@ -85,7 +91,7 @@ test.describe("Skill Detail Page UX & Interactions", () => {
 
     // 3. Verify state resets after 2 seconds
     await page.waitForTimeout(2200);
-    await expect(copyBtn).toContainText("Sao chép");
+    await expect(copyBtn).toContainText("Copy");
   });
 
 });

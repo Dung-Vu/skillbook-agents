@@ -21,6 +21,16 @@ export function Header(): React.ReactElement {
       setScrolled(window.scrollY > 80);
     };
     window.addEventListener("scroll", handleScroll, { passive: true });
+
+    // Clear chunk load reload attempted flag on successful mount
+    try {
+      if (typeof window !== "undefined") {
+        sessionStorage.removeItem("skillbook:chunk-reload-attempted");
+      }
+    } catch (e) {
+      console.error("Failed to clear chunk reload flag:", e);
+    }
+
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
 
@@ -41,7 +51,7 @@ export function Header(): React.ReactElement {
     },
   ];
 
-  const isLightThemePage = pathname === "/skills" || pathname === "/about";
+  const isLightThemePage = pathname.startsWith("/skills") || pathname === "/about";
 
   // Mobile menu items
   const mobileNavLinks = [

@@ -1,31 +1,40 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, useCallback, useEffect } from "react";
+import { useCallback } from "react";
 
 export interface TransitionNavigator {
   isExiting: boolean;
-  navigateTo: (e: React.MouseEvent<HTMLElement>, href: string) => void;
+  navigateTo: (e: React.MouseEvent<HTMLElement> | null, href: string) => void;
 }
-
-// One global event name used to broadcast the "exit started" signal to every
-// component that calls this hook. Using an event (rather than a per-instance
-// useState) means the page body — not just the component that owns the link
-// the user clicked — animates the exit fade. Without this, clicking a nav
-// link in `Header.tsx` would only flip the Header's local `isExiting` to
-// true, while the `SkillCatalogClient` / `SkillDetailClient` on the same
-// page would stay in their `animate` variant because their own state
-// instances were never updated.
-const PAGE_EXITING_EVENT = "skillbook:page-exiting";
 
 export function useTransitionNavigator(): TransitionNavigator {
   const router = useRouter();
-  const [isExiting] = useState(false);
+  const isExiting = false;
 
   const navigateTo = useCallback(
-    (e: React.MouseEvent<HTMLElement>, href: string) => {
-      e.preventDefault();
-      router.push(href);
+    (e: React.MouseEvent<HTMLElement> | null, href: string) => {
+      if (e) e.preventDefault();
+
+      if (typeof window !== "undefined") {
+        // 1. Set window.__transition states
+        window.__transition = window.__transition || {};
+        window.__transition.canvasPaused = true;
+        window.__transition.transitionActive = true;
+        window.__transition.navigationClickedTime = Date.now();
+
+        // 2. Dispatch canvas-pause event
+        window.dispatchEvent(new CustomEvent("canvas-pause"));
+      }
+
+      // 3. Delay navigation by 300ms for transition animation
+      setTimeout(() => {
+        if (typeof window !== "undefined") {
+          window.__transition = window.__transition || {};
+          window.__transition.navigationExecutedTime = Date.now();
+        }
+        router.push(href);
+      }, 300);
     },
     [router]
   );

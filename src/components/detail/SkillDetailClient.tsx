@@ -34,8 +34,12 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { Suspense } from "react";
+import Fuse from "fuse.js";
 import { useTransitionNavigator } from "@/hooks/useTransitionNavigator";
 import { useLanguage } from "@/context/LanguageContext";
+import { MeshGridBackground } from "@/components/ui/MeshGridBackground";
 
 const getHeadingIcon = (text: string) => {
   const lower = text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
@@ -56,6 +60,7 @@ interface SkillDetailClientProps {
   relatedSkills: Skill[];
   prevSkill: Skill | null;
   nextSkill: Skill | null;
+  allSkills?: Skill[];
 }
 
 
@@ -150,6 +155,7 @@ export function SkillDetailClient({
   relatedSkills: rawRelatedSkills,
   prevSkill: rawPrevSkill,
   nextSkill: rawNextSkill,
+  allSkills = [],
 }: SkillDetailClientProps): React.ReactElement {
   const { language, t } = useLanguage();
 
@@ -215,6 +221,7 @@ export function SkillDetailClient({
 
   const { isExiting, navigateTo } = useTransitionNavigator();
 
+  // Resume canvas on mount if transition overlay is not registered
   useEffect(() => {
     if (typeof window !== "undefined") {
       const transition = window.__transition;
@@ -225,6 +232,8 @@ export function SkillDetailClient({
       }
     }
   }, []);
+
+  // Keyboard navigation is handled below in ClientNavigationController
 
   const htmlContent = useMemo(() => parseMarkdownToHtml(skill.content), [skill.content]);
 
@@ -291,29 +300,47 @@ export function SkillDetailClient({
       pre.parentNode?.insertBefore(wrapper, pre);
       wrapper.appendChild(pre);
 
-      // Create Premium Copy Button with absolute Tooltip inside it
+      // Get language from code class to render a visual badge
+      const codeEl = pre.querySelector("code");
+      let lang = "";
+      if (codeEl) {
+        const classList = Array.from(codeEl.classList);
+        const langClass = classList.find((c) => c.startsWith("language-"));
+        if (langClass) {
+          lang = langClass.replace("language-", "").toUpperCase();
+        }
+      }
+
+      if (lang) {
+        const langLabel = document.createElement("div");
+        langLabel.className = "absolute top-3.5 left-4 px-2 py-0.5 rounded text-[10px] font-mono font-bold tracking-wider text-zinc-500 uppercase select-none pointer-events-none border border-white/5 bg-white/2";
+        langLabel.innerText = lang;
+        wrapper.appendChild(langLabel);
+        pre.classList.add("pt-12"); // Add padding top to avoid overlapping with language badge
+      } else {
+        pre.classList.add("pt-10"); // Add some padding top for copy button spacing
+      }
+
+      // Create Premium Copy Button with visual text label
       const button = document.createElement("button");
       button.type = "button";
       button.setAttribute("aria-label", t("detail.copyCommand"));
       button.className =
-        "copy-button absolute top-3 right-3 p-3 md:p-1.5 rounded-lg border border-white/10 " +
-        "bg-zinc-900/80 hover:bg-zinc-800 text-zinc-400 hover:text-white opacity-100 md:opacity-0 md:group-hover/wrapper:opacity-100 transition-all duration-300 " +
-        "flex items-center justify-center shadow-sm cursor-pointer z-10 hover:border-emerald-500/50 hover:shadow-[0_0_12px_rgba(16,185,129,0.15)] " +
-        "active:scale-95 group/btn";
+        "copy-button absolute top-3 right-3 px-3 py-1.5 rounded-lg border border-white/10 " +
+        "bg-zinc-900/90 hover:bg-zinc-800 text-zinc-300 hover:text-white opacity-100 transition-all duration-300 " +
+        "flex items-center gap-1.5 shadow-sm cursor-pointer z-10 hover:border-emerald-500/50 hover:shadow-[0_0_12px_rgba(16,185,129,0.15)] " +
+        "active:scale-95 text-xs font-mono font-medium";
 
-      const tooltip = document.createElement("span");
-      tooltip.className =
-        "absolute bottom-full right-0 mb-2 px-2.5 py-1 rounded bg-zinc-900 border border-zinc-800 " +
-        "text-[10px] font-medium text-zinc-300 opacity-0 group-hover/btn:opacity-100 transition-all duration-200 " +
-        "pointer-events-none shadow-md z-20 whitespace-nowrap transform translate-y-1 group-hover/btn:translate-y-0";
-      tooltip.innerText = t("detail.copyCommand");
-      button.appendChild(tooltip);
+      const btnText = document.createElement("span");
+      btnText.className = "copy-text select-none";
+      btnText.innerText = language === "vi" ? "Sao chép" : "Copy";
+      button.appendChild(btnText);
 
       const iconContainer = document.createElement("div");
-      iconContainer.className = "relative w-3.5 h-3.5 flex items-center justify-center";
+      iconContainer.className = "relative w-3 h-3 flex items-center justify-center shrink-0";
       iconContainer.innerHTML = `
-        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="copy-svg transition-all duration-300 transform scale-100 opacity-100" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
-        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="check-svg absolute transition-all duration-300 transform scale-0 opacity-0 text-emerald-400" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+        <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="copy-svg transition-all duration-300 transform scale-100 opacity-100" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+        <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="check-svg absolute transition-all duration-300 transform scale-0 opacity-0 text-emerald-400" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
       `;
       button.appendChild(iconContainer);
 
@@ -325,13 +352,9 @@ export function SkillDetailClient({
           const copySvg = button.querySelector(".copy-svg");
           const checkSvg = button.querySelector(".check-svg");
 
-          tooltip.innerText = t("detail.copied");
-          tooltip.className = tooltip.className
-            .replace("text-zinc-300", "text-emerald-400")
-            .replace("border-zinc-800", "border-emerald-500/30");
-
+          btnText.innerText = language === "vi" ? "Đã chép!" : "Copied!";
           button.classList.add("border-emerald-500/50", "bg-emerald-950/20", "text-emerald-400");
-          button.classList.remove("border-white/10", "bg-zinc-900/80", "text-zinc-400", "hover:text-white");
+          button.classList.remove("border-white/10", "bg-zinc-900/90", "text-zinc-300", "hover:text-white");
 
           copySvg?.classList.add("scale-0", "opacity-0");
           copySvg?.classList.remove("scale-100", "opacity-100");
@@ -340,13 +363,9 @@ export function SkillDetailClient({
           checkSvg?.classList.remove("scale-0", "opacity-0");
 
           setTimeout(() => {
-            tooltip.innerText = t("detail.copyCommand");
-            tooltip.className = tooltip.className
-              .replace("text-emerald-400", "text-zinc-300")
-              .replace("border-emerald-500/30", "border-zinc-800");
-
+            btnText.innerText = language === "vi" ? "Sao chép" : "Copy";
             button.classList.remove("border-emerald-500/50", "bg-emerald-950/20", "text-emerald-400");
-            button.classList.add("border-white/10", "bg-zinc-900/80", "text-zinc-400", "hover:text-white");
+            button.classList.add("border-white/10", "bg-zinc-900/90", "text-zinc-300", "hover:text-white");
 
             copySvg?.classList.remove("scale-0", "opacity-0");
             copySvg?.classList.add("scale-100", "opacity-100");
@@ -616,46 +635,51 @@ export function SkillDetailClient({
           exit="exit"
           id="main-content"
           tabIndex={-1}
-          className="min-h-screen pt-24 pb-20 px-6 w-full will-change-transform will-change-opacity origin-top transform-gpu outline-none"
+          className="min-h-screen pt-24 pb-20 px-6 w-full will-change-transform will-change-opacity origin-top transform-gpu outline-none bg-[#f4f6fc] text-slate-800 relative overflow-clip"
         >
-          <div className="max-w-7xl mx-auto">
+          {/* Subtle MeshGridBackground for Light mode */}
+          <div className="absolute inset-0 pointer-events-none opacity-20 z-0">
+            <MeshGridBackground />
+          </div>
+
+          <div className="max-w-7xl mx-auto relative z-10">
             {/* R1: Hero Banner bọc trong motion.div */}
             <motion.div 
               variants={heroVariants}
-              className="relative p-5 sm:p-10 rounded-2xl border border-[var(--color-border)] overflow-hidden mb-6 sm:mb-12 shadow-xl will-change-[transform,opacity] translate-z-0"
+              className="relative p-5 sm:p-10 rounded-2xl border overflow-hidden mb-6 sm:mb-12 shadow-sm will-change-[transform,opacity] translate-z-0 bg-white"
               style={{
-                background: `linear-gradient(135deg, ${category ? `${category.color}10` : 'color-mix(in srgb, var(--color-cyber-violet) 10%, transparent)'} 0%, var(--color-bg-secondary) 100%)`,
-                borderColor: category ? `${category.color}20` : 'color-mix(in srgb, var(--color-cyber-violet) 20%, transparent)'
+                background: `linear-gradient(135deg, ${category ? `${category.color}14` : 'rgba(99, 102, 241, 0.08)'} 0%, #ffffff 100%)`,
+                borderColor: category ? `${category.color}25` : 'rgba(99, 102, 241, 0.15)'
               }}
             >
               {/* Dynamic Ambient Background Glow */}
               <div 
-                className="absolute -right-20 -top-20 w-64 h-64 rounded-full blur-[80px] opacity-25 pointer-events-none"
+                className="absolute -right-20 -top-20 w-64 h-64 rounded-full blur-[80px] opacity-15 pointer-events-none"
                 style={{
-                  backgroundColor: category ? category.color : 'var(--color-cyber-violet)'
+                  backgroundColor: category ? category.color : 'rgba(99, 102, 241, 0.5)'
                 }}
               />
 
               <div className="relative z-10">
                 {/* Breadcrumb inside hero for cleaner layout */}
-                <nav className="flex items-center gap-2 text-xs text-[var(--color-text-muted)] mb-4 sm:mb-6 flex-wrap font-mono select-none">
+                <nav className="flex items-center gap-2 text-xs text-slate-500 mb-4 sm:mb-6 flex-wrap font-mono select-none">
                   <Link
                     href="/skills"
                     onClick={(e) => navigateTo(e, "/skills")}
-                    className="hover:text-[var(--color-accent-primary)] no-underline transition-colors"
+                    className="hover:text-indigo-600 no-underline transition-colors"
                   >
                     Skills
                   </Link>
                   <span>/</span>
                   {category && (
                     <>
-                      <span className="hover:text-[var(--color-text-primary)] transition-colors">
+                      <span className="hover:text-slate-800 transition-colors">
                         {category.icon} {category.label}
                       </span>
                       <span>/</span>
                     </>
                   )}
-                  <span className="text-[var(--color-text-primary)] font-medium">
+                  <span className="text-slate-800 font-medium">
                     {formatCommand(skill.command, skill.slug)}
                   </span>
                 </nav>
@@ -669,7 +693,7 @@ export function SkillDetailClient({
                       <span 
                         className="gradient-text font-bold"
                         style={{
-                          backgroundImage: `linear-gradient(135deg, #ffffff 0%, ${category ? category.color : 'var(--color-cyber-violet)'} 100%)`
+                          backgroundImage: `linear-gradient(135deg, #1e293b 0%, ${category ? category.color : 'rgba(99, 102, 241, 1)'} 100%)`
                         }}
                       >
                         {formatCommand(skill.command, skill.slug)}
@@ -681,19 +705,19 @@ export function SkillDetailClient({
 
 
 
-                <p className="text-base sm:text-lg text-[var(--color-text-secondary)] leading-relaxed max-w-4xl font-sans">
+                <p className="text-base sm:text-lg text-slate-600 leading-relaxed max-w-4xl font-sans">
                   {skill.description}
                 </p>
 
 
 
-                <div className="flex items-center gap-4 flex-wrap mt-3 sm:mt-4 pt-3 sm:pt-4 border-t border-[var(--color-border)] select-none">
+                <div className="flex items-center gap-4 flex-wrap mt-3 sm:mt-4 pt-3 sm:pt-4 border-t border-slate-100 select-none">
                   {skill.sourceUrl && (
                     <a
                       href={skill.sourceUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="btn-secondary text-[11px] py-1.5 px-3.5 flex items-center gap-1.5 no-underline hover:scale-102 active:scale-98"
+                      className="text-[11px] py-1.5 px-3.5 flex items-center gap-1.5 no-underline hover:scale-102 active:scale-98 bg-white border border-slate-200 text-slate-600 rounded-full font-sans font-medium hover:text-indigo-600 hover:border-indigo-200 hover:bg-slate-50 transition-all shadow-sm"
                     >
                       <ExternalLink size={12} />
                       {t("detail.viewSource")}
@@ -715,18 +739,18 @@ export function SkillDetailClient({
                 className="hidden lg:block lg:col-span-3 sticky top-28 max-h-[calc(100vh-8rem)] overflow-y-auto pr-6 relative will-change-[transform,opacity] translate-z-0 transform-gpu translate-x-0"
               >
                 {/* Glowing Cyberpunk Scroll Progress Line */}
-                <div className="absolute right-0 top-0 bottom-0 w-[2px] bg-white/5 rounded-full overflow-hidden">
+                <div className="absolute right-0 top-0 bottom-0 w-[2px] bg-slate-200/60 rounded-full overflow-hidden">
                   <motion.div
-                    className="w-full origin-top h-full bg-gradient-to-b from-[var(--color-cyber-violet)] via-[var(--color-neon-indigo)] to-[var(--color-accent-primary)] shadow-[0_0_8px_rgba(139,92,246,0.6)]"
+                    className="w-full origin-top h-full bg-gradient-to-b from-indigo-500 to-purple-600 shadow-[0_0_8px_rgba(99,102,241,0.2)]"
                     style={{ scaleY }}
                   />
                 </div>
 
-                <div className="text-xs font-bold uppercase tracking-wider text-[var(--color-text-muted)] mb-4">
+                <div className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-4">
                   {t("detail.toc")}
                 </div>
                 {headings.length === 0 ? (
-                  <p className="text-xs text-[var(--color-text-muted)] italic">{t("detail.noToc")}</p>
+                  <p className="text-xs text-slate-400 italic">{t("detail.noToc")}</p>
                 ) : (
                   <ul className="space-y-2 relative">
                     {headings.map((h) => (
@@ -738,9 +762,12 @@ export function SkillDetailClient({
                           className={cn(
                             "flex items-center gap-2 text-xs py-1 transition-all duration-300 relative z-10 no-underline pl-3 w-full",
                             activeId === h.id
-                              ? "text-[var(--color-accent-primary)] font-semibold"
-                              : "text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)]"
+                              ? "font-semibold"
+                              : "text-slate-500 hover:text-slate-900"
                           )}
+                          style={{
+                            color: activeId === h.id ? (category?.color || '#6366f1') : undefined
+                          }}
                           aria-current={activeId === h.id ? "location" : undefined}
                         >
                           {h.level === 3 ? (
@@ -753,7 +780,11 @@ export function SkillDetailClient({
                         {activeId === h.id && (
                           <motion.div
                             layoutId="activeTOC"
-                            className="absolute inset-y-0 left-0 right-0 bg-[var(--color-accent-glow)] border-l-2 border-[var(--color-accent-primary)] rounded-r-md -z-10"
+                            className="absolute inset-y-0 left-0 right-0 rounded-r-md -z-10"
+                            style={{
+                              backgroundColor: category ? `${category.color}0c` : 'rgba(99, 102, 241, 0.05)',
+                              borderLeft: `2px solid ${category?.color || '#6366f1'}`
+                            }}
                             transition={{ type: "spring", stiffness: 350, damping: 30 }}
                           />
                         )}
@@ -781,9 +812,9 @@ export function SkillDetailClient({
                 whileInView="whileInView"
                 viewport={scrolledViewport}
                 variants={scrolledFadeInVariants}
-                className="mt-16 pt-8 border-t border-[var(--color-border)] will-change-[transform,opacity] translate-z-0 transform-gpu"
+                className="mt-16 pt-8 border-t border-slate-200 will-change-[transform,opacity] translate-z-0 transform-gpu"
               >
-                <h2 className="text-xl font-bold mb-6 flex items-center gap-2">
+                <h2 className="text-xl font-bold mb-6 flex items-center gap-2 text-slate-800">
                   {t("detail.relatedSkills")}
                 </h2>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -791,14 +822,14 @@ export function SkillDetailClient({
                     <HologramCard
                       key={rs.slug}
                       href={`/skills/${rs.slug}`}
-                      className="skill-card relative"
+                      className="relative block"
                       id={`related-${rs.slug}`}
                       onClick={(e) => navigateTo(e, `/skills/${rs.slug}`)}
                     >
-                      <div className="flex items-start justify-between gap-2">
-                        <span className="skill-card__command transition-colors duration-200">{formatCommand(rs.command, rs.slug)}</span>
+                      <div className="flex items-start justify-between gap-2 mb-2">
+                        <span className="font-mono text-sm font-bold bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 bg-clip-text text-transparent group-hover:brightness-110 transition-colors duration-200">{formatCommand(rs.command, rs.slug)}</span>
                       </div>
-                      <p className="skill-card__description transition-colors duration-200">{rs.description}</p>
+                      <p className="text-xs text-slate-500 leading-relaxed line-clamp-2 transition-colors duration-200">{rs.description}</p>
                     </HologramCard>
                   ))}
                 </div>
@@ -806,27 +837,19 @@ export function SkillDetailClient({
             )}
 
             {/* Prev / Next Navigation */}
-            <motion.div
-              initial="initial"
-              whileInView="whileInView"
-              viewport={scrolledViewport}
-              variants={scrolledFadeInVariants}
-              className={cn(
-                "mt-16 pt-8 border-t border-[var(--color-border)] grid grid-cols-1 sm:grid-cols-2 gap-4 select-none will-change-[transform,opacity] translate-z-0 transform-gpu",
-                !prevSkill && "max-sm:hidden"
-              )}
-            >
-              {prevSkill ? (
-                <ElasticPaginationLink href={`/skills/${prevSkill.slug}`} isNext={false} skill={prevSkill} onClick={(e) => navigateTo(e, `/skills/${prevSkill.slug}`)} />
-              ) : (
-                <div className="hidden sm:block" />
-              )}
-              {nextSkill ? (
-                <ElasticPaginationLink href={`/skills/${nextSkill.slug}`} isNext={true} skill={nextSkill} onClick={(e) => navigateTo(e, `/skills/${nextSkill.slug}`)} />
-              ) : (
-                <div className="hidden sm:block" />
-              )}
-            </motion.div>
+            <Suspense fallback={
+              <div className="mt-16 pt-8 border-t border-slate-200 h-24 flex items-center justify-center text-xs font-mono text-slate-400 bg-white rounded-2xl shadow-sm border border-slate-100">
+                Loading navigation...
+              </div>
+            }>
+              <ClientNavigationController
+                slug={slug}
+                allSkills={allSkills}
+                rawPrevSkill={prevSkill}
+                rawNextSkill={nextSkill}
+                navigateTo={navigateTo}
+              />
+            </Suspense>
           </div>
         </motion.main>
       </AnimatePresence>
@@ -848,6 +871,134 @@ export function SkillDetailClient({
         )}
       </AnimatePresence>
     </>
+  );
+}
+
+
+interface ClientNavigationControllerProps {
+  slug: string;
+  allSkills: Skill[];
+  rawPrevSkill: Skill | null;
+  rawNextSkill: Skill | null;
+  navigateTo: (e: React.MouseEvent<HTMLElement> | null, href: string) => void;
+}
+
+function ClientNavigationController({
+  slug,
+  allSkills,
+  rawPrevSkill,
+  rawNextSkill,
+  navigateTo,
+}: ClientNavigationControllerProps): React.ReactElement {
+  const searchParams = useSearchParams();
+  const providerFilter = searchParams.get("provider");
+  const categoryFilter = searchParams.get("category");
+  const searchFilter = searchParams.get("q");
+
+  const filteredList = useMemo(() => {
+    if (!allSkills || allSkills.length === 0) return null;
+    if (!providerFilter && !categoryFilter && !searchFilter) {
+      return null;
+    }
+
+    let result = allSkills;
+    if (providerFilter) {
+      result = result.filter((s) => s.provider === providerFilter);
+    }
+    if (categoryFilter) {
+      result = result.filter((s) => s.category === categoryFilter);
+    }
+    if (searchFilter && searchFilter.trim()) {
+      const fuse = new Fuse(result, {
+        keys: [
+          { name: "title", weight: 0.4 },
+          { name: "command", weight: 0.3 },
+          { name: "description", weight: 0.2 },
+          { name: "tags", weight: 0.1 },
+        ],
+        threshold: 0.35,
+      });
+      result = fuse.search(searchFilter.trim()).map((r) => r.item);
+    }
+    return result;
+  }, [allSkills, providerFilter, categoryFilter, searchFilter]);
+
+  const { prev, next } = useMemo(() => {
+    if (filteredList === null) {
+      return { prev: rawPrevSkill, next: rawNextSkill };
+    }
+    const idx = filteredList.findIndex((s) => s.slug === slug);
+    if (idx === -1) {
+      return { prev: null, next: null };
+    }
+    const p = idx > 0 ? filteredList[idx - 1] : null;
+    const n = idx < filteredList.length - 1 ? filteredList[idx + 1] : null;
+    return { prev: p, next: n };
+  }, [filteredList, slug, rawPrevSkill, rawNextSkill]);
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const activeEl = document.activeElement;
+      if (
+        activeEl &&
+        (activeEl.tagName === "INPUT" ||
+          activeEl.tagName === "TEXTAREA" ||
+          (activeEl as HTMLElement).isContentEditable)
+      ) {
+        return;
+      }
+
+      const currentQuery = searchParams.toString();
+      const querySuffix = currentQuery ? `?${currentQuery}` : "";
+
+      if (e.key === "ArrowLeft" && prev) {
+        navigateTo(null, `/skills/${prev.slug}${querySuffix}`);
+      } else if (e.key === "ArrowRight" && next) {
+        navigateTo(null, `/skills/${next.slug}${querySuffix}`);
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [prev, next, navigateTo, searchParams]);
+
+  const currentQuery = searchParams.toString();
+  const querySuffix = currentQuery ? `?${currentQuery}` : "";
+
+  return (
+    <motion.div
+      initial="initial"
+      whileInView="whileInView"
+      viewport={scrolledViewport}
+      variants={scrolledFadeInVariants}
+      className={cn(
+        "mt-16 pt-8 border-t border-slate-200 grid grid-cols-1 sm:grid-cols-2 gap-4 select-none will-change-[transform,opacity] translate-z-0 transform-gpu",
+        !prev && "max-sm:hidden"
+      )}
+    >
+      {prev ? (
+        <ElasticPaginationLink
+          href={`/skills/${prev.slug}${querySuffix}`}
+          isNext={false}
+          skill={prev}
+          onClick={(e) => navigateTo(e, `/skills/${prev.slug}${querySuffix}`)}
+        />
+      ) : (
+        <div className="hidden sm:block" />
+      )}
+      {next ? (
+        <ElasticPaginationLink
+          href={`/skills/${next.slug}${querySuffix}`}
+          isNext={true}
+          skill={next}
+          onClick={(e) => navigateTo(e, `/skills/${next.slug}${querySuffix}`)}
+        />
+      ) : (
+        <div className="hidden sm:block" />
+      )}
+    </motion.div>
   );
 }
 
@@ -893,7 +1044,7 @@ function HologramCard({ children, href, className, id, onClick }: { children: Re
       href={href} 
       id={id}
       onClick={onClick}
-      className={cn("group relative rounded-2xl border border-[var(--color-border)] bg-[var(--color-bg-card)] hover:bg-[var(--color-bg-card-hover)] max-sm:bg-[var(--color-bg-card)]/85 max-sm:backdrop-blur-md max-sm:border-[var(--color-border)] max-sm:shadow-[0_4px_24px_rgba(0,0,0,0.45)] p-5 sm:p-6 overflow-hidden block no-underline will-change-transform hover:scale-[1.01] active:scale-[0.98] transition-all duration-200", className)} 
+      className={cn("group relative rounded-2xl border border-slate-200/80 bg-white hover:bg-slate-50/50 p-5 sm:p-6 overflow-hidden block no-underline will-change-transform hover:scale-[1.01] active:scale-[0.98] transition-all duration-200 shadow-sm", className)} 
       onMouseEnter={handleMouseEnter}
       onMouseMove={handleMouseMove}
       onMouseLeave={handleMouseLeave}
@@ -905,7 +1056,7 @@ function HologramCard({ children, href, className, id, onClick }: { children: Re
           background: useMotionTemplate`
             radial-gradient(
               300px circle at ${mouseX}px ${mouseY}px,
-              rgba(139, 92, 246, 0.08),
+              rgba(99, 102, 241, 0.04),
               transparent 80%
             )
           `
@@ -919,8 +1070,8 @@ function HologramCard({ children, href, className, id, onClick }: { children: Re
           background: useMotionTemplate`
             radial-gradient(
               160px circle at ${mouseX}px ${mouseY}px,
-              var(--color-cyber-violet) 0%,
-              var(--color-neon-indigo) 50%,
+              rgba(99, 102, 241, 0.25) 0%,
+              rgba(167, 139, 250, 0.15) 50%,
               transparent 80%
             )
           `,
@@ -962,29 +1113,26 @@ function ElasticPaginationLink({ href, isNext, skill, onClick }: { href: string;
       whileHover="hover"
       variants={containerVariants}
       className={cn(
-        "glow-border p-5 no-underline group flex flex-col gap-1 relative overflow-hidden transition-all duration-300 will-change-transform transform-gpu max-sm:bg-[var(--color-bg-card)]/85 max-sm:backdrop-blur-md max-sm:border-[var(--color-border)] max-sm:shadow-[0_4px_24px_rgba(0,0,0,0.45)] max-sm:rounded-2xl active:scale-[0.98]",
+        "bg-white border border-slate-200 p-5 rounded-2xl no-underline group flex flex-col gap-1 relative overflow-hidden transition-all duration-300 will-change-transform transform-gpu shadow-sm active:scale-[0.98]",
         isNext ? "sm:items-end sm:text-right items-start text-left max-sm:hidden" : "items-start text-left"
       )}
-      style={{
-        '--color-cyber-violet': '#8b5cf6'
-      } as React.CSSProperties}
     >
       {/* Elastic background slide-out đồng bộ thông qua Variant Orchestration */}
       <motion.div
-        className="absolute inset-0 bg-gradient-to-r from-[var(--color-cyber-violet)]/10 to-[var(--color-neon-indigo)]/10 -z-10"
+        className="absolute inset-0 bg-gradient-to-r from-indigo-50/80 to-indigo-50/30 -z-10"
         variants={elasticBgVariants}
         style={{ originX: isNext ? 1 : 0 }}
       />
 
-      <span className="text-[10px] font-bold font-mono tracking-wider text-[var(--color-text-muted)] uppercase flex items-center gap-1 group-hover:text-[var(--color-accent-primary)] transition-colors relative z-10">
+      <span className="text-[10px] font-bold font-mono tracking-wider text-slate-400 uppercase flex items-center gap-1 group-hover:text-indigo-600 transition-colors relative z-10">
         {!isNext && <ArrowLeft size={10} aria-hidden="true" />}
         {isNext ? t("detail.nextSkill") : t("detail.prevSkill")}
         {isNext && <ArrowRight size={10} aria-hidden="true" />}
       </span>
-      <span className="text-base font-bold text-[var(--color-text-primary)] font-mono group-hover:text-[var(--color-accent-primary)] transition-colors mt-1 relative z-10">
+      <span className="text-base font-bold text-slate-800 font-mono group-hover:text-indigo-600 transition-colors mt-1 relative z-10">
         {skill.command}
       </span>
-      <span className="text-xs text-[var(--color-text-muted)] font-sans line-clamp-1 mt-0.5 relative z-10 group-hover:text-zinc-200">
+      <span className="text-xs text-slate-500 font-sans line-clamp-1 mt-0.5 relative z-10 group-hover:text-slate-700">
         {skill.oneLiner}
       </span>
     </MotionLink>

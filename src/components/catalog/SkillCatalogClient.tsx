@@ -74,9 +74,10 @@ const cardVariants: Variants = {
 interface SkillRowProps {
   skill: Skill;
   navigateTo: (e: React.MouseEvent<HTMLAnchorElement>, href: string) => void;
+  filterQueryString?: string;
 }
 
-const SkillRow = React.memo(function SkillRow({ skill, navigateTo }: SkillRowProps): React.ReactElement {
+const SkillRow = React.memo(function SkillRow({ skill, navigateTo, filterQueryString }: SkillRowProps): React.ReactElement {
   const [copied, setCopied] = useState(false);
   const { t } = useLanguage();
 
@@ -91,15 +92,19 @@ const SkillRow = React.memo(function SkillRow({ skill, navigateTo }: SkillRowPro
     });
   }, [skill.command, skill.slug]);
 
+  const detailHref = filterQueryString
+    ? `/skills/${skill.slug}?${filterQueryString}`
+    : `/skills/${skill.slug}`;
+
   return (
     <Link
-      href={`/skills/${skill.slug}`}
-      onClick={(e) => navigateTo(e, `/skills/${skill.slug}`)}
+      href={detailHref}
+      onClick={(e) => navigateTo(e, detailHref)}
       className="skill-card flex flex-col sm:flex-row sm:items-center justify-between py-3 px-4 border-b border-slate-100 hover:bg-slate-50/50 transition-all duration-300 group font-mono text-xs cursor-pointer block"
       id={`skill-${skill.slug}`}
     >
       <div className="flex items-center gap-2 sm:w-[35%] shrink-0 min-w-0">
-        <span className="font-bold font-mono text-[11px] sm:text-xs bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 bg-clip-text text-transparent group-hover:brightness-110 transition-all duration-200 truncate">
+        <span className="font-bold font-mono text-[13px] sm:text-[14px] bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 bg-clip-text text-transparent group-hover:brightness-110 transition-all duration-200 truncate">
           {formatCommand(skill.command, skill.slug)}
         </span>
 
@@ -116,7 +121,7 @@ const SkillRow = React.memo(function SkillRow({ skill, navigateTo }: SkillRowPro
         </button>
       </div>
 
-      <div className="text-[10px] sm:text-[11px] text-slate-500 group-hover:text-slate-800 transition-colors duration-150 sm:w-[53%] mt-1 sm:mt-0 font-sans line-clamp-2 sm:line-clamp-1 leading-relaxed">
+      <div className="text-[13px] sm:text-[13px] text-slate-600 group-hover:text-slate-900 transition-colors duration-150 sm:w-[53%] mt-1 sm:mt-0 font-sans line-clamp-2 sm:line-clamp-1 leading-relaxed">
         {skill.oneLiner || skill.description}
       </div>
 
@@ -314,6 +319,20 @@ export function SkillCatalogClient({
   }, [searchVal, activeCategory, activeProvider]);
 
   const { isExiting, navigateTo } = useTransitionNavigator();
+
+  const currentQueryString = useMemo(() => {
+    const params = new URLSearchParams();
+    if (activeProvider) {
+      params.set("provider", activeProvider);
+    }
+    if (activeCategory) {
+      params.set("category", activeCategory);
+    }
+    if (searchQuery.trim()) {
+      params.set("q", searchQuery.trim());
+    }
+    return params.toString();
+  }, [activeProvider, activeCategory, searchQuery]);
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -659,7 +678,7 @@ export function SkillCatalogClient({
                           layout
                           className="w-full"
                         >
-                          <SkillRow skill={skill} navigateTo={navigateTo} />
+                          <SkillRow skill={skill} navigateTo={navigateTo} filterQueryString={currentQueryString} />
                         </motion.div>
                       ))}
                     </AnimatePresence>

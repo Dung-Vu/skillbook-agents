@@ -146,8 +146,9 @@ export default async function SkillDetailPage(
         relatedSkills={relatedSkills}
         prevSkill={prevSkill}
         nextSkill={nextSkill}
+        allSkills={allSkills}
       />
-      <Footer />
+      <Footer isLight={true} />
     </>
   );
 }

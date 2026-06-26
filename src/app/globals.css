@@ -15,7 +15,7 @@
 
   /* Typography Colors */
   --color-text-primary: hsl(220 25% 96%);
-  --color-text-secondary: hsl(220 15% 75%);
+  --color-text-secondary: hsl(220 18% 85%);
   --color-text-muted: hsl(220 12% 50%);
   --color-text-accent: var(--color-cyber-violet);
 
@@ -391,20 +391,20 @@ body {
   font-weight: 700;
   margin: 2.5rem 0 1.25rem;
   padding-left: 0.75rem;
-  border-left: 3px solid var(--color-accent-primary);
-  color: var(--color-text-primary);
+  border-left: 3px solid #6366f1;
+  color: #1e293b;
 }
 
 .skill-content h3 {
   font-size: 1.2rem;
   font-weight: 600;
   margin: 2rem 0 0.75rem;
-  color: var(--color-text-primary);
+  color: #1e293b;
 }
 
 .skill-content p {
   margin: 1rem 0;
-  color: var(--color-text-secondary);
+  color: #334155;
   line-height: 1.8;
 }
 
@@ -412,7 +412,7 @@ body {
 .skill-content ol {
   margin: 1rem 0;
   padding-left: 1.5rem;
-  color: var(--color-text-secondary);
+  color: #334155;
 }
 
 .skill-content li {
@@ -423,17 +423,18 @@ body {
 .skill-content code {
   font-family: var(--font-mono);
   font-size: 0.875em;
-  background: hsla(285 100% 64% / 0.12);
+  background: #f1f5f9;
+  border: 1px solid rgba(226, 232, 240, 0.8);
   padding: 0.15em 0.4em;
   border-radius: 0.3em;
-  color: var(--color-accent-primary);
+  color: #4f46e5;
 }
 
 .skill-content pre {
   margin: 1.5rem 0;
   padding: 1rem;
-  background: var(--color-bg-secondary) !important;
-  border: 1px solid var(--color-border);
+  background: #090d16 !important;
+  border: 1px solid rgba(255, 255, 255, 0.05);
   border-radius: var(--radius-card);
   overflow-x: auto;
   font-size: 0.875rem;
@@ -444,26 +445,27 @@ body {
 
 .skill-content pre code {
   background: none;
+  border: none;
   padding: 0;
-  color: var(--color-text-primary);
+  color: #f8fafc;
 }
 
 .skill-content blockquote {
   margin: 1.5rem 0;
   padding: 1rem 1.5rem;
-  border-left: 3px solid var(--color-accent-primary);
-  background: var(--color-accent-glow);
+  border-left: 3px solid #6366f1;
+  background: #f8fafc;
   border-radius: 0 var(--radius-card) var(--radius-card) 0;
-  color: var(--color-text-secondary);
+  color: #475569;
 }
 
 .skill-content strong {
-  color: var(--color-text-primary);
+  color: #0f172a;
   font-weight: 600;
 }
 
 .skill-content a {
-  color: var(--color-accent-primary);
+  color: #4f46e5;
   text-decoration: underline;
   text-underline-offset: 2px;
   transition: opacity var(--duration-fast) ease;

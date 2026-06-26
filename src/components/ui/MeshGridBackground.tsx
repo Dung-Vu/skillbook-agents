@@ -73,7 +73,7 @@ export function MeshGridBackground({ intensity = "high" }: MeshGridBackgroundPro
       canvas.height = newHeight * dpr;
       ctx.scale(dpr, dpr);
 
-      const targetCount = window.innerWidth < 768 ? 20 : 40;
+      const targetCount = window.innerWidth < 768 ? 12 : 30;
 
       if (particles.length === 0) {
         // Initialize new particles
@@ -475,27 +475,6 @@ export function MeshGridBackground({ intensity = "high" }: MeshGridBackgroundPro
 
     window.addEventListener("scroll", handleScrollPause, { passive: true });
 
-    const handlePause = (): void => {
-      isPaused = true;
-      if (typeof window !== "undefined") {
-        window.__transition = window.__transition || {};
-        window.__transition.canvasPaused = true;
-      }
-      stopLoop();
-    };
-
-    const handleResume = (): void => {
-      isPaused = false;
-      if (typeof window !== "undefined") {
-        window.__transition = window.__transition || {};
-        window.__transition.canvasPaused = false;
-      }
-      startLoop();
-    };
-
-    window.addEventListener("canvas-pause", handlePause);
-    window.addEventListener("canvas-resume", handleResume);
-
     const startTimeout = setTimeout(() => {
       isMountedDelayDone = true;
       if (isVisible && !isPaused) {
@@ -514,22 +493,11 @@ export function MeshGridBackground({ intensity = "high" }: MeshGridBackgroundPro
       window.removeEventListener("touchmove", handleTouchMove);
       window.removeEventListener("touchend", handleMouseLeave);
       window.removeEventListener("click", handleClick);
-      window.removeEventListener("canvas-pause", handlePause);
-      window.removeEventListener("canvas-resume", handleResume);
       mediaQuery.removeEventListener("change", handleMotionChange);
       observer.disconnect();
       stopLoop();
-      // Reset the global flag so a freshly-mounted background on the next
-      // page does not see a stale `canvasPaused = true` left behind by an
-      // interrupted transition. Without this, a background unmounted
-      // mid-pause would leave the next page's canvas permanently frozen.
-      if (typeof window !== "undefined") {
-        const t = window.__transition;
-        if (t) {
-          t.canvasPaused = false;
-        }
-      }
     };
+
     // We intentionally depend on the ref-mirrored intensity, not the prop
     // reference, so this effect runs only on mount/unmount. The
     // exhaustive-deps lint rule is a false positive here.
