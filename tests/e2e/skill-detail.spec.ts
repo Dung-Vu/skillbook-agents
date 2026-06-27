@@ -57,8 +57,9 @@ test.describe("Skill Detail Page UX & Interactions", () => {
 
     // Switch language to English (EN) to ensure code blocks are loaded
     const enButton = page.locator("button[title='Switch to English']").first();
-    if (await enButton.isVisible()) {
+    if (await enButton.count() > 0) {
       await enButton.click();
+      await page.waitForTimeout(300); // Wait for translation to apply
     }
 
     // 1. Verify code-block-wrapper and copy buttons exist

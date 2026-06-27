@@ -50,8 +50,8 @@ test.describe("Catalog & Home Navigation", () => {
 
     // Clear search and perform category filter click
     await searchInput.fill("");
-    // Wait until the default non-nextjs card (like alphafold-database) is visible, which guarantees search is cleared
-    await expect(page.locator("#skill-alphafold-database").first()).toBeVisible();
+    // Wait until the default non-android card (like a11y-debugging) is visible, which guarantees search is cleared
+    await expect(page.locator("#skill-a11y-debugging").first()).toBeVisible();
 
     // Let's filter by a specific category chip if exists
     // The chips contain category label (e.g. "Core Skills" or similar)

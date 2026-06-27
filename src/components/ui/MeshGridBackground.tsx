@@ -50,7 +50,7 @@ export function MeshGridBackground({ intensity = "high" }: MeshGridBackgroundPro
 
     let animationFrameId: number;
     let isVisible = true;
-    let isPaused = false;
+    const isPaused = false;
     let isLoopRunning = false;
     const particles: Particle[] = [];
     const ripples: Ripple[] = [];

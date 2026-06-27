@@ -1,67 +1,53 @@
 ---
 slug: workflow-skill-creator
-title: Workflow Skill Creator
+title: Đóng gói kỹ năng tự động
 command: /workflow-skill-creator
-category: workflow-orchestration
+category: bioinformatics-genomics
 tags:
-  - skill-creation
   - workflow
-  - automation
-  - meta-skill
-  - reusable
-complexity: advanced
+  - biology
+  - protein-structure
+complexity: intermediate
 platforms:
+  - universal
   - cursor
   - claude-code
-  - windsurf
-  - gemini-cli
-  - universal
 featured: false
-description: Siêu kỹ năng giúp trợ lý tự động đúc rút, đóng gói và lưu trữ một quy trình làm việc phức tạp vừa hoàn thành trong phiên chat thành một gói kỹ năng mới để tái sử dụng lâu dài.
-oneLiner: Tự động đóng gói các quy trình làm việc thành các kỹ năng mới để tái sử dụng.
-sourceUrl: 'https://github.com/google-deepmind'
-sourceAuthor: Google DeepMind
-lastVerified: '2026-05-31'
-relatedSkills:
-  - science-skills-common
-  - uv
-seoTitle: Workflow Skill Creator — Tự động đóng gói quy trình thành kỹ năng mới
-seoDescription: Hướng dẫn AI Agent tự động đúc kết các bước hội thoại thành công thành kỹ năng có cấu trúc chuẩn hóa để tái sử dụng dễ dàng.
+description: >-
+  Kỹ năng Antigravity hỗ trợ thực hiện công việc liên quan đến đóng gói kỹ năng
+  tự động.
+oneLiner: Công cụ hỗ trợ Đóng gói kỹ năng tự động.
+sourceUrl: ''
+sourceAuthor: antigravity
+lastVerified: '2026-06-26'
+relatedSkills: []
+seoTitle: Đóng gói kỹ năng tự động - Kỹ năng Antigravity
+seoDescription: >-
+  Tìm hiểu về công dụng, kịch bản lập trình và cách áp dụng kỹ năng đóng gói kỹ
+  năng tự động trong công việc của bạn.
 provider: antigravity
 ---
 
 ## 📖 Tại Sao Cần Skill Này?
 
-Khi bạn và trợ lý vừa phối hợp thực hiện xong một quy trình làm việc phức tạp (ví dụ: tải dữ liệu y khoa, vẽ biểu đồ phân tích và xuất báo cáo) và bạn muốn sau này có thể lặp lại quy trình đó chỉ bằng một câu lệnh đơn giản mà không cần làm lại từng bước. Kỹ năng này đóng vai trò là một "siêu kỹ năng" (meta-skill) giúp trợ lý tự động ghi nhớ, soạn thảo hướng dẫn và đóng gói toàn bộ quy trình đó thành một kỹ năng mới độc lập để bạn tái sử dụng bất cứ lúc nào.
-
-- **Lưu giữ tri thức**: Không lo bị quên các bước thực hiện của một quy trình phức tạp.
-- **Tiết kiệm thời gian**: Chạy lại toàn bộ quy trình chỉ bằng một yêu cầu duy nhất thay vì thực hiện thủ công từng bước.
-- **Tự động hóa nâng cao**: Tự tạo ra các đoạn mã hỗ trợ chạy tự động đi kèm với tài liệu hướng dẫn chi tiết.
+Giúp người dùng lưu trữ lại các quy trình làm việc phức tạp (gồm nhiều bước chạy lệnh, gọi API liên tục) thành một kỹ năng Agent tái sử dụng.
 
 ## ⚙️ Cách Hoạt Động
 
-1. **Phân tích lịch sử**: Trợ lý quét lịch sử trò chuyện để xác định các bước đã thực hiện thành công, dữ liệu đầu vào và đầu ra mong muốn.
-2. **Thiết kế cấu trúc**: Tạo thư mục làm việc riêng cho kỹ năng mới và chuẩn bị các file cần thiết.
-3. **Soạn thảo tài liệu & mã nguồn**: Viết tệp hướng dẫn sử dụng và chuẩn bị các đoạn mã tự động chạy quy trình.
-4. **Chạy thử nghiệm (Validation)**: Chạy giả lập toàn bộ quy trình để đảm bảo kỹ năng mới hoạt động trơn tru trước khi bàn giao.
+Phân tích nhật ký lịch sử lệnh đã chạy, chiết xuất các bước logic cốt lõi và đóng gói thành tệp cấu hình Skill chuẩn.
 
 ## 🚀 Cách Sử Dụng
 
-- Khi bạn thấy một quy trình làm việc vừa thực hiện xong rất hữu ích, hãy bảo trợ lý: "Hãy đóng gói quy trình này lại thành một kỹ năng mới."
-- Trợ lý sẽ tự động triển khai và báo cáo lại khi hoàn tất.
+Sử dụng khi bạn đã thực hiện thành công một quy trình thủ công phức tạp và muốn Agent tự động làm lại quy trình đó sau này.
 
 ## 💡 Kịch Bản Lập Trình Thực Tế
 
-### Người dùng:
-> "Quy trình tải số liệu thời tiết, vẽ biểu đồ nhiệt độ và xuất báo cáo mà chúng ta vừa thực hiện rất tốt. Hãy đóng gói nó lại để tôi dùng cho các lần sau nhé."
+### Yêu cầu:
+> "Lưu quy trình dọn dẹp thư mục và chạy test này lại thành một skill."
 
-### Trợ lý:
-> "Tôi đang thực hiện đóng gói quy trình thành kỹ năng mới `weather-reporter` cho bạn:
-> 1. Trích xuất các bước kết nối API thời tiết và vẽ biểu đồ.
-> 2. Tạo tệp hướng dẫn sử dụng và viết đoạn mã Python tự động chạy.
-> 3. Chạy thử nghiệm thành công. Từ nay, bạn chỉ cần yêu cầu chạy `/weather-reporter` là toàn bộ quy trình trên sẽ tự động vận hành."
+### Phản hồi:
+> "Tôi sẽ tổng hợp lại các bước lệnh đã chạy và tạo ra tệp SKILL.md mới để lưu trữ thành skill tái sử dụng cho bạn."
 
 ## ⚠️ Lưu Ý & Gotchas
 
-- **Chỉ đóng gói quy trình đã thành công**: Kỹ năng này được thiết kế để lưu trữ lại các quy trình bạn đã thực hiện thành công trong cuộc trò chuyện hiện tại, không dùng để sáng tạo ra một tính năng mới từ con số không.
-- **Bắt buộc chạy thử**: Phải luôn chạy thử nghiệm kỹ năng mới tạo ra với dữ liệu mẫu để chắc chắn không bị thiếu thư viện hoặc phát sinh lỗi cú pháp ngầm.
+- Rà soát và tham số hóa các giá trị cố định (như đường dẫn tệp cụ thể) trong quy trình để skill chạy linh hoạt hơn.

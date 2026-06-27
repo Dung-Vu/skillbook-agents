@@ -415,47 +415,58 @@ export function SkillCatalogClient({
             </div>
 
             {/* Source / Engine Filters */}
-            <div className="space-y-2">
-              <span className="text-[10px] font-mono tracking-[0.2em] font-bold text-slate-400 uppercase block mb-2">
-                {t("catalog.sources")}
-              </span>
-              <div className="flex flex-wrap lg:flex-col gap-1.5">
-                <button
-                  onClick={() => setActiveProvider(prev => prev === "antigravity" ? null : "antigravity")}
-                  className={cn(
-                    "text-[10px] font-mono text-left px-3 py-1.5 rounded-lg border cursor-pointer transition-all duration-150 flex items-center justify-between w-full",
-                    activeProvider === "antigravity"
-                      ? "bg-indigo-50 border-indigo-200 text-indigo-600 font-bold shadow-sm"
-                      : "bg-white/60 border-slate-200/60 text-slate-600 hover:text-indigo-600 hover:bg-white"
-                  )}
-                >
-                  <span>{t("nav.antigravity")}</span>
-                  <span className={cn(
-                    "text-[9px] font-bold px-1.5 py-0.2 rounded font-mono",
-                    activeProvider === "antigravity" ? "bg-indigo-100 text-indigo-700" : "bg-slate-100 text-slate-500"
-                  )}>
-                    {localizedSkills.filter(s => s.provider === "antigravity").length}
+            {(() => {
+              const antigravityCount = localizedSkills.filter(s => s.provider === "antigravity").length;
+              const minimaxCount = localizedSkills.filter(s => s.provider === "minimax").length;
+              if (antigravityCount === 0 && minimaxCount === 0) return null;
+              return (
+                <div className="space-y-2">
+                  <span className="text-[10px] font-mono tracking-[0.2em] font-bold text-slate-400 uppercase block mb-2">
+                    {t("catalog.sources")}
                   </span>
-                </button>
-                <button
-                  onClick={() => setActiveProvider(prev => prev === "minimax" ? null : "minimax")}
-                  className={cn(
-                    "text-[10px] font-mono text-left px-3 py-1.5 rounded-lg border cursor-pointer transition-all duration-150 flex items-center justify-between w-full",
-                    activeProvider === "minimax"
-                      ? "bg-indigo-50 border-indigo-200 text-indigo-600 font-bold shadow-sm"
-                      : "bg-white/60 border-slate-200/60 text-slate-600 hover:text-indigo-600 hover:bg-white"
-                  )}
-                >
-                  <span>{t("nav.minimax")}</span>
-                  <span className={cn(
-                    "text-[9px] font-bold px-1.5 py-0.2 rounded font-mono",
-                    activeProvider === "minimax" ? "bg-indigo-100 text-indigo-700" : "bg-slate-100 text-slate-500"
-                  )}>
-                    {localizedSkills.filter(s => s.provider === "minimax").length}
-                  </span>
-                </button>
-              </div>
-            </div>
+                  <div className="flex flex-wrap lg:flex-col gap-1.5">
+                    {antigravityCount > 0 && (
+                      <button
+                        onClick={() => setActiveProvider(prev => prev === "antigravity" ? null : "antigravity")}
+                        className={cn(
+                          "text-[10px] font-mono text-left px-3 py-1.5 rounded-lg border cursor-pointer transition-all duration-150 flex items-center justify-between w-full",
+                          activeProvider === "antigravity"
+                            ? "bg-indigo-50 border-indigo-200 text-indigo-600 font-bold shadow-sm"
+                            : "bg-white/60 border-slate-200/60 text-slate-600 hover:text-indigo-600 hover:bg-white"
+                        )}
+                      >
+                        <span>{t("nav.antigravity")}</span>
+                        <span className={cn(
+                          "text-[9px] font-bold px-1.5 py-0.2 rounded font-mono",
+                          activeProvider === "antigravity" ? "bg-indigo-100 text-indigo-700" : "bg-slate-100 text-slate-500"
+                        )}>
+                          {antigravityCount}
+                        </span>
+                      </button>
+                    )}
+                    {minimaxCount > 0 && (
+                      <button
+                        onClick={() => setActiveProvider(prev => prev === "minimax" ? null : "minimax")}
+                        className={cn(
+                          "text-[10px] font-mono text-left px-3 py-1.5 rounded-lg border cursor-pointer transition-all duration-150 flex items-center justify-between w-full",
+                          activeProvider === "minimax"
+                            ? "bg-indigo-50 border-indigo-200 text-indigo-600 font-bold shadow-sm"
+                            : "bg-white/60 border-slate-200/60 text-slate-600 hover:text-indigo-600 hover:bg-white"
+                        )}
+                      >
+                        <span>{t("nav.minimax")}</span>
+                        <span className={cn(
+                          "text-[9px] font-bold px-1.5 py-0.2 rounded font-mono",
+                          activeProvider === "minimax" ? "bg-indigo-100 text-indigo-700" : "bg-slate-100 text-slate-500"
+                        )}>
+                          {minimaxCount}
+                        </span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
 
 
 

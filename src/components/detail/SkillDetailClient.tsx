@@ -292,7 +292,18 @@ export function SkillDetailClient({
     // --- 1.2. INJECT COPY BUTTONS ON PRE ELEMENTS WITH PREMIUM MICRO-UX ---
     const preBlocks = container.querySelectorAll("pre");
     preBlocks.forEach((pre) => {
-      if (pre.parentElement?.classList.contains("code-block-wrapper")) return;
+      if (pre.parentElement?.classList.contains("code-block-wrapper")) {
+        // Update existing copy button text and data-lang attribute based on current language
+        const buttonEl = pre.parentElement.querySelector(".copy-button") as HTMLElement | null;
+        if (buttonEl) {
+          buttonEl.setAttribute("data-lang", language);
+        }
+        const copyTextSpan = pre.parentElement.querySelector(".copy-text") as HTMLElement | null;
+        if (copyTextSpan && copyTextSpan.innerText !== "Copied!" && copyTextSpan.innerText !== "Đã chép!") {
+          copyTextSpan.innerText = language === "vi" ? "Sao chép" : "Copy";
+        }
+        return;
+      }
 
       const wrapper = document.createElement("div");
       wrapper.className = "code-block-wrapper relative group/wrapper my-4 w-full";
@@ -325,6 +336,7 @@ export function SkillDetailClient({
       const button = document.createElement("button");
       button.type = "button";
       button.setAttribute("aria-label", t("detail.copyCommand"));
+      button.setAttribute("data-lang", language);
       button.className =
         "copy-button absolute top-3 right-3 px-3 py-1.5 rounded-lg border border-white/10 " +
         "bg-zinc-900/90 hover:bg-zinc-800 text-zinc-300 hover:text-white opacity-100 transition-all duration-300 " +
@@ -352,7 +364,8 @@ export function SkillDetailClient({
           const copySvg = button.querySelector(".copy-svg");
           const checkSvg = button.querySelector(".check-svg");
 
-          btnText.innerText = language === "vi" ? "Đã chép!" : "Copied!";
+          const currentLang = button.getAttribute("data-lang") || "vi";
+          btnText.innerText = currentLang === "vi" ? "Đã chép!" : "Copied!";
           button.classList.add("border-emerald-500/50", "bg-emerald-950/20", "text-emerald-400");
           button.classList.remove("border-white/10", "bg-zinc-900/90", "text-zinc-300", "hover:text-white");
 
@@ -363,7 +376,8 @@ export function SkillDetailClient({
           checkSvg?.classList.remove("scale-0", "opacity-0");
 
           setTimeout(() => {
-            btnText.innerText = language === "vi" ? "Sao chép" : "Copy";
+            const latestLang = button.getAttribute("data-lang") || "vi";
+            btnText.innerText = latestLang === "vi" ? "Sao chép" : "Copy";
             button.classList.remove("border-emerald-500/50", "bg-emerald-950/20", "text-emerald-400");
             button.classList.add("border-white/10", "bg-zinc-900/90", "text-zinc-300", "hover:text-white");
 
@@ -493,7 +507,7 @@ export function SkillDetailClient({
         wrapper.appendChild(el);
       });
     });
-  }, [htmlContent, platforms, t]);
+  }, [htmlContent, platforms, t, language]);
 
   // NOTE: A previous revision of this file had a second `useEffect` here
   // that re-ran on every `htmlContent` change. It did two things:
@@ -673,9 +687,13 @@ export function SkillDetailClient({
                   <span>/</span>
                   {category && (
                     <>
-                      <span className="hover:text-slate-800 transition-colors">
+                      <Link
+                        href={`/skills?category=${category.id}`}
+                        onClick={(e) => navigateTo(e, `/skills?category=${category.id}`)}
+                        className="hover:text-indigo-600 no-underline transition-colors"
+                      >
                         {category.icon} {category.label}
-                      </span>
+                      </Link>
                       <span>/</span>
                     </>
                   )}

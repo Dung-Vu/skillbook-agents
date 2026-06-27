@@ -20,10 +20,9 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: "npx next start -p 3002",
+    command: "./node_modules/.bin/next start -p 3002",
     url: "http://localhost:3002",
     reuseExistingServer: !process.env.CI,
     timeout: 120 * 1000,
   },
 });
-

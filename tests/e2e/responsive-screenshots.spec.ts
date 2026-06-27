@@ -5,7 +5,7 @@ import * as fs from "fs";
 const routes = [
   { name: "home", path: "/" },
   { name: "catalog", path: "/skills" },
-  { name: "detail", path: "/skills/alphafold-database" },
+  { name: "detail", path: "/skills/alphafold-database-fetch-and-analyze" },
   { name: "about", path: "/about" }
 ];
 
