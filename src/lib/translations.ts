@@ -55,6 +55,9 @@ export const translations = {
     "catalog.tableHeaderDocs": "Tài liệu",
     "catalog.mobileShow": "[HIỆN]",
     "catalog.mobileHide": "[ẨN]",
+    "catalog.prev": "Trước",
+    "catalog.next": "Sau",
+    "catalog.showingSkills": "Đang hiển thị",
 
     // Skill Details
     "detail.platforms": "Nền tảng:",
@@ -196,6 +199,9 @@ export const translations = {
     "catalog.tableHeaderDocs": "Docs",
     "catalog.mobileShow": "[SHOW]",
     "catalog.mobileHide": "[HIDE]",
+    "catalog.prev": "Prev",
+    "catalog.next": "Next",
+    "catalog.showingSkills": "Showing",
 
     // Skill Details
     "detail.platforms": "Platforms:",

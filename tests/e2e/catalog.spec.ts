@@ -50,8 +50,8 @@ test.describe("Catalog & Home Navigation", () => {
 
     // Clear search and perform category filter click
     await searchInput.fill("");
-    // Wait until the default non-android card (like a11y-debugging) is visible, which guarantees search is cleared
-    await expect(page.locator("#skill-a11y-debugging").first()).toBeVisible();
+    // Wait until a default non-android card that is guaranteed to be on Page 1 is visible, which guarantees search is cleared
+    await expect(page.locator("#skill-flutter-setup-localization").first()).toBeVisible();
 
     // Let's filter by a specific category chip if exists
     // The chips contain category label (e.g. "Core Skills" or similar)
@@ -71,27 +71,19 @@ test.describe("Catalog & Home Navigation", () => {
   test("should navigate to skill detail page when a card is clicked", async ({ page }) => {
     await page.goto("/skills");
 
-    // Click on Android CLI skill card
-    const androidCard = page.locator("#skill-android-cli").first();
-    
-    // Wait for the first card to be visible
-    await expect(page.locator(".skill-card").first()).toBeVisible();
+    // Search for "android" to filter and bring android-cli onto Page 1
+    const searchInput = page.locator("#skill-search");
+    await expect(searchInput).toBeVisible();
+    await searchInput.fill("android");
 
-    if (await androidCard.isVisible()) {
-      await androidCard.click();
-      await expect(page).toHaveURL(/\/skills\/android-cli/, { timeout: 15000 });
-      
-      // Check detail page elements
-      await expect(page.locator("h1")).toContainText("Android", { ignoreCase: true });
-    } else {
-      // Fallback: Click first available card
-      const firstCard = page.locator(".skill-card").first();
-      await expect(firstCard).toBeVisible();
-      const href = await firstCard.getAttribute("href");
-      await firstCard.click();
-      if (href) {
-        await expect(page).toHaveURL(new RegExp(href), { timeout: 15000 });
-      }
-    }
+    // Wait 500ms for search transition and check that #skill-android-cli is visible
+    await page.waitForTimeout(500);
+    const androidCard = page.locator("#skill-android-cli").first();
+    await expect(androidCard).toBeVisible();
+
+    // Click #skill-android-cli directly and verify navigation and heading content
+    await androidCard.click();
+    await expect(page).toHaveURL(/\/skills\/android-cli/, { timeout: 15000 });
+    await expect(page.locator("h1")).toContainText("Android", { ignoreCase: true });
   });
 });

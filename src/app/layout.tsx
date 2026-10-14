@@ -4,6 +4,7 @@ import "./globals.css";
 import { SmoothScroll } from "@/components/layout/SmoothScroll";
 import { LanguageProvider } from "@/context/LanguageContext";
 import { RouteFocusManager } from "@/components/layout/RouteFocusManager";
+import { PaperCrumpleOverlay } from "@/components/ui/PaperCrumpleOverlay";
 
 const inter = Inter({
   subsets: ["latin", "vietnamese"],
@@ -54,6 +55,7 @@ export default function RootLayout({
         </a>
         <LanguageProvider>
           <RouteFocusManager />
+          <PaperCrumpleOverlay />
           <SmoothScroll>
             {children}
           </SmoothScroll>

@@ -14,7 +14,12 @@ export function useTransitionNavigator(): TransitionNavigator {
 
   const navigateTo = useCallback(
     (e: React.MouseEvent<HTMLElement> | null, href: string) => {
-      if (e) e.preventDefault();
+      if (e) {
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button === 1) {
+          return;
+        }
+        e.preventDefault();
+      }
 
       if (typeof window !== "undefined") {
         // 1. Set window.__transition states

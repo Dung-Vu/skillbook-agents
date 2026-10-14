@@ -86,3 +86,182 @@ Integrity mode: development
 - [ ] Chạy lệnh `npm run validate:skills` thành công 100%.
 - [ ] Biên dịch Next.js production build (`npm run build`) hoàn tất 100% không gặp lỗi.
 - [ ] Các kiểm thử Playwright E2E (`npx playwright test`) vượt qua 100%.
+
+## Follow-up — 2026-06-27T08:04:44Z
+
+Cải tổ và xây dựng lại trang danh sách kỹ năng (Skills Catalog) của website theo phong cách hiển thị thẻ xếp chồng tương tác (Display Cards), tích hợp hiệu ứng chuyển cảnh phân trang và giữ nguyên logic bộ lọc/tìm kiếm.
+
+Working directory: /Users/dungvu/Documents/Bonario/skillbook-agents
+Integrity mode: development
+
+## Requirements
+
+### R1. Tích hợp component DisplayCards động
+- Tạo tệp tin `/src/components/ui/display-cards.tsx` và `/src/components/ui/display-cards-demo.tsx` (nếu cần) chứa mã nguồn component được cung cấp dưới đây.
+- Cài đặt dependency `lucide-react`.
+- Chỉnh sửa component `DisplayCards` và `DisplayCard` để nhận dữ liệu động là danh sách các kỹ năng từ cơ sở dữ liệu Markdown hiện tại:
+  - `title`: Hiển thị lệnh (`command`) hoặc tiêu đề của kỹ năng.
+  - `description`: Hiển thị mô tả ngắn (`oneLiner` hoặc `description`).
+  - `date`: Hiển thị ngày xác minh gần nhất (`lastVerified`).
+  - `icon`: Hiển thị icon tương ứng với danh mục (`category`) của kỹ năng.
+
+### R2. Tái cấu trúc giao diện trang `/skills` (Catalog)
+- Xóa bỏ giao diện hiển thị danh sách kỹ năng kiểu cũ.
+- Thay thế bằng giao diện sử dụng component `DisplayCards` xếp chồng (stack) tương tác.
+- **Logic hiển thị & Phân trang**:
+  - Đối với danh sách các kỹ năng sau khi lọc, chia chúng thành nhiều "trang" (mỗi trang hiển thị 1 nhóm xếp chồng chứa tối đa 3 hoặc 4 kỹ năng xếp chồng lên nhau).
+  - Triển khai thanh điều hướng phân trang (Pagination) có hiệu ứng chuyển cảnh mượt mà từ trang này sang trang khác khi chuyển đổi giữa các nhóm xếp chồng.
+- **Tương tác điều hướng**:
+  - Khi click vào một thẻ kỹ năng bất kỳ trong stack, thực hiện chuyển hướng người dùng sang trang chi tiết kỹ năng đó (`/skills/[slug]`) bằng hàm `navigateTo` để giữ hiệu ứng chuyển trang mượt mà.
+- **Độ tương thích di động (Responsive)**:
+  - Đảm bảo các thẻ xếp chồng hiển thị cân đối trên cả Desktop, Tablet và Mobile không bị lệch hoặc tràn khung hình.
+
+### R3. Đồng bộ bộ lọc và tìm kiếm hiện tại
+- Giữ nguyên sidebar bộ lọc theo Chuyên mục (Category), Nguồn (Engine) và ô tìm kiếm (Search).
+- Khi thay đổi từ khóa tìm kiếm hoặc bấm lọc danh mục/nguồn, danh sách kỹ năng trong stack và số lượng trang phân trang phải được cập nhật tương ứng tức thì.
+
+## Acceptance Criteria
+
+### Tính năng & Logic
+- [ ] component `DisplayCards` được tích hợp thành công vào dự án và hiển thị dữ liệu động của 34 kỹ năng lập trình.
+- [ ] Trang `/skills` hiển thị các kỹ năng dưới dạng các thẻ xếp chồng (stack) tối đa 3-4 thẻ mỗi nhóm.
+- [ ] Chức năng phân trang hoạt động tốt, có hiệu ứng chuyển cảnh mượt mà giữa các nhóm thẻ.
+- [ ] Click vào thẻ kỹ năng điều hướng thành công về trang chi tiết `/skills/[slug]`.
+- [ ] Bộ lọc sidebar (Category, Engine) và ô tìm kiếm hoạt động bình thường, cập nhật đúng danh sách kỹ năng trong stack.
+
+### Kiểm thử & Chất lượng (E2E Verification)
+- [ ] Cập nhật file test E2E `tests/e2e/catalog.spec.ts` để kiểm tra giao diện mới (thay thế kiểm tra card cũ bằng kiểm tra thẻ xếp chồng và điều hướng khi click).
+- [ ] Chạy lệnh `npx pnpm test:e2e` vượt qua thành công 17/17 tests.
+- [ ] Chạy lệnh `npx pnpm run lint` sạch sẽ không có lỗi TypeScript hay cú pháp.
+- [ ] Biên dịch ứng dụng bằng `npx pnpm run build` thành công.
+
+---
+
+## Mã nguồn Component được cung cấp để tích hợp
+
+### display-cards.tsx
+```tsx
+"use client";
+
+import { cn } from "@/lib/utils";
+import { Sparkles } from "lucide-react";
+
+interface DisplayCardProps {
+  className?: string;
+  icon?: React.ReactNode;
+  title?: string;
+  description?: string;
+  date?: string;
+  iconClassName?: string;
+  titleClassName?: string;
+}
+
+function DisplayCard({
+  className,
+  icon = <Sparkles className="size-4 text-blue-300" />,
+  title = "Featured",
+  description = "Discover amazing content",
+  date = "Just now",
+  iconClassName = "text-blue-500",
+  titleClassName = "text-blue-500",
+}: DisplayCardProps) {
+  return (
+    <div
+      className={cn(
+        "relative flex h-36 w-[22rem] -skew-y-[8deg] select-none flex-col justify-between rounded-xl border-2 bg-muted/70 backdrop-blur-sm px-4 py-3 transition-all duration-700 after:absolute after:-right-1 after:top-[-5%] after:h-[110%] after:w-[20rem] after:bg-gradient-to-l after:from-background after:to-transparent after:content-[''] hover:border-white/20 hover:bg-muted [&>*]:flex [&>*]:items-center [&>*]:gap-2",
+        className
+      )}
+    >
+      <div>
+        <span className="relative inline-block rounded-full bg-blue-800 p-1">
+          {icon}
+        </span>
+        <p className={cn("text-lg font-medium", titleClassName)}>{title}</p>
+      </div>
+      <p className="whitespace-nowrap text-lg">{description}</p>
+      <p className="text-muted-foreground">{date}</p>
+    </div>
+  );
+}
+
+interface DisplayCardsProps {
+  cards?: DisplayCardProps[];
+}
+
+export default function DisplayCards({ cards }: DisplayCardsProps) {
+  const defaultCards = [
+    {
+      className: "[grid-area:stack] hover:-translate-y-10 before:absolute before:w-[100%] before:outline-1 before:rounded-xl before:outline-border before:h-[100%] before:content-[''] before:bg-blend-overlay before:bg-background/50 grayscale-[100%] hover:before:opacity-0 before:transition-opacity before:duration:700 hover:grayscale-0 before:left-0 before:top-0",
+    },
+    {
+      className: "[grid-area:stack] translate-x-16 translate-y-10 hover:-translate-y-1 before:absolute before:w-[100%] before:outline-1 before:rounded-xl before:outline-border before:h-[100%] before:content-[''] before:bg-blend-overlay before:bg-background/50 grayscale-[100%] hover:before:opacity-0 before:transition-opacity before:duration:700 hover:grayscale-0 before:left-0 before:top-0",
+    },
+    {
+      className: "[grid-area:stack] translate-x-32 translate-y-20 hover:translate-y-10",
+    },
+  ];
+
+  const displayCards = cards || defaultCards;
+
+  return (
+    <div className="grid [grid-template-areas:'stack'] place-items-center opacity-100 animate-in fade-in-0 duration-700">
+      {displayCards.map((cardProps, index) => (
+        <DisplayCard key={index} {...cardProps} />
+      ))}
+    </div>
+  );
+}
+```
+
+### demo.tsx
+```tsx
+"use client";
+
+import DisplayCards from "@/components/ui/display-cards";
+import { Sparkles } from "lucide-react";
+
+const defaultCards = [
+  {
+    icon: <Sparkles className="size-4 text-blue-300" />,
+    title: "Featured",
+    description: "Discover amazing content",
+    date: "Just now",
+    iconClassName: "text-blue-500",
+    titleClassName: "text-blue-500",
+    className:
+      "[grid-area:stack] hover:-translate-y-10 before:absolute before:w-[100%] before:outline-1 before:rounded-xl before:outline-border before:h-[100%] before:content-[''] before:bg-blend-overlay before:bg-background/50 grayscale-[100%] hover:before:opacity-0 before:transition-opacity before:duration-700 hover:grayscale-0 before:left-0 before:top-0",
+  },
+  {
+    icon: <Sparkles className="size-4 text-blue-300" />,
+    title: "Popular",
+    description: "Trending this week",
+    date: "2 days ago",
+    iconClassName: "text-blue-500",
+    titleClassName: "text-blue-500",
+    className:
+      "[grid-area:stack] translate-x-12 translate-y-10 hover:-translate-y-1 before:absolute before:w-[100%] before:outline-1 before:rounded-xl before:outline-border before:h-[100%] before:content-[''] before:bg-blend-overlay before:bg-background/50 grayscale-[100%] hover:before:opacity-0 before:transition-opacity before:duration-700 hover:grayscale-0 before:left-0 before:top-0",
+  },
+  {
+    icon: <Sparkles className="size-4 text-blue-300" />,
+    title: "New",
+    description: "Latest updates and features",
+    date: "Today",
+    iconClassName: "text-blue-500",
+    titleClassName: "text-blue-500",
+    className:
+      "[grid-area:stack] translate-x-24 translate-y-20 hover:translate-y-10",
+  },
+];
+
+function DisplayCardsDemo() {
+  return (
+    <div className="flex min-h-[400px] w-full items-center justify-center py-20">
+      <div className="w-full max-w-3xl">
+        <DisplayCards cards={defaultCards} />
+      </div>
+    </div>
+  );
+}
+
+export { DisplayCardsDemo };
+```

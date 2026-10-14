@@ -8,7 +8,7 @@ export default defineConfig({
   workers: process.env.CI ? 1 : undefined,
   reporter: "html",
   use: {
-    baseURL: "http://localhost:3002",
+    baseURL: "http://127.0.0.1:3099",
     trace: "on-first-retry",
     screenshot: "only-on-failure",
     video: "retain-on-failure",
@@ -20,8 +20,8 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: "./node_modules/.bin/next start -p 3002",
-    url: "http://localhost:3002",
+    command: "./node_modules/.bin/next start -p 3099 -H 127.0.0.1",
+    url: "http://127.0.0.1:3099",
     reuseExistingServer: !process.env.CI,
     timeout: 120 * 1000,
   },

@@ -1,141 +1,27 @@
 "use client";
 
 import React, { useState, useMemo, useEffect, useCallback, useRef } from "react";
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { motion, AnimatePresence, Variants } from "framer-motion";
-import { Search, ArrowRight, Copy, Check } from "lucide-react";
+import { motion, AnimatePresence } from "framer-motion";
+import { Search, ChevronLeft, ChevronRight, Filter } from "lucide-react";
 import Fuse from "fuse.js";
-import { cn, formatCommand, copyToClipboard } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 import {
   Skill,
   CategoryId,
 } from "@/types/skill";
 import { CATEGORIES } from "@/lib/categories";
-import { MeshGridBackground } from "@/components/ui/MeshGridBackground";
+import { TahoeBackground } from "@/components/ui/TahoeBackground";
 import { useTransitionNavigator } from "@/hooks/useTransitionNavigator";
 import { useLanguage } from "@/context/LanguageContext";
 import { TranslationKey } from "@/lib/translations";
-
+import { DisplayCards, DisplayCardProps } from "@/components/ui/display-cards";
 
 interface SkillCatalogClientProps {
   skills: Skill[];
   categoryCountMap: Record<string, number>;
 }
 
-// ============================================================================
-// ANIMATION VARIANTS
-// ============================================================================
-const containerVariants: Variants = {
-  hidden: { opacity: 0 },
-  visible: {
-    opacity: 1,
-    transition: {
-      staggerChildren: 0.04,
-      delayChildren: 0.01,
-    },
-  },
-  exit: {
-    opacity: 0,
-    transition: {
-      staggerChildren: 0.02,
-      staggerDirection: -1,
-    },
-  },
-};
-
-const cardVariants: Variants = {
-  hidden: { opacity: 0, y: 10, scale: 0.99 },
-  visible: {
-    opacity: 1,
-    y: 0,
-    scale: 1,
-    transition: {
-      type: "spring",
-      stiffness: 150,
-      damping: 16,
-      mass: 0.8,
-    },
-  },
-  exit: {
-    opacity: 0,
-    y: -6,
-    scale: 0.99,
-    transition: {
-      duration: 0.12,
-      ease: "easeInOut",
-    },
-  },
-};
-
-// ============================================================================
-// ULTRA MINIMALIST SKILL ROW COMPONENT
-// ============================================================================
-interface SkillRowProps {
-  skill: Skill;
-  navigateTo: (e: React.MouseEvent<HTMLAnchorElement>, href: string) => void;
-  filterQueryString?: string;
-}
-
-const SkillRow = React.memo(function SkillRow({ skill, navigateTo, filterQueryString }: SkillRowProps): React.ReactElement {
-  const [copied, setCopied] = useState(false);
-  const { t } = useLanguage();
-
-  const handleCopy = useCallback((e: React.MouseEvent<HTMLButtonElement>) => {
-    e.preventDefault();
-    e.stopPropagation();
-    copyToClipboard(formatCommand(skill.command, skill.slug)).then((success) => {
-      if (success) {
-        setCopied(true);
-        setTimeout(() => setCopied(false), 1500);
-      }
-    });
-  }, [skill.command, skill.slug]);
-
-  const detailHref = filterQueryString
-    ? `/skills/${skill.slug}?${filterQueryString}`
-    : `/skills/${skill.slug}`;
-
-  return (
-    <Link
-      href={detailHref}
-      onClick={(e) => navigateTo(e, detailHref)}
-      className="skill-card flex flex-col sm:flex-row sm:items-center justify-between py-3 px-4 border-b border-slate-100 hover:bg-slate-50/50 transition-all duration-300 group font-mono text-xs cursor-pointer block"
-      id={`skill-${skill.slug}`}
-    >
-      <div className="flex items-center gap-2 sm:w-[35%] shrink-0 min-w-0">
-        <span className="font-bold font-mono text-[13px] sm:text-[14px] bg-gradient-to-r from-indigo-600 via-purple-600 to-pink-600 bg-clip-text text-transparent group-hover:brightness-110 transition-all duration-200 truncate">
-          {formatCommand(skill.command, skill.slug)}
-        </span>
-
-        <button
-          onClick={handleCopy}
-          className="p-1 rounded bg-slate-100 border border-slate-200/60 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50/80 opacity-0 group-hover:opacity-100 focus:opacity-100 transition-all duration-200 shrink-0 ml-1 flex items-center justify-center cursor-pointer"
-          title={t("detail.copyCommand")}
-        >
-          {copied ? (
-            <Check size={8} className="text-emerald-600 font-bold" />
-          ) : (
-            <Copy size={8} />
-          )}
-        </button>
-      </div>
-
-      <div className="text-[13px] sm:text-[13px] text-slate-600 group-hover:text-slate-900 transition-colors duration-150 sm:w-[53%] mt-1 sm:mt-0 font-sans line-clamp-2 sm:line-clamp-1 leading-relaxed">
-        {skill.oneLiner || skill.description}
-      </div>
-
-      <div className="hidden sm:flex sm:w-[12%] justify-end text-slate-400 group-hover:text-indigo-600 group-hover:translate-x-1.5 transition-all duration-200 shrink-0">
-        <ArrowRight size={11} />
-      </div>
-    </Link>
-  );
-});
-
-
-// ============================================================================
-// MAIN ENCYCLOPEDIA CLIENT (2-Column Sidebar Layout)
-// ============================================================================
 export function SkillCatalogClient({
   skills = [],
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -150,15 +36,20 @@ export function SkillCatalogClient({
   const [activeCategory, setActiveCategory] = useState<CategoryId | null>(null);
   const [activeProvider, setActiveProvider] = useState<"antigravity" | "minimax" | null>(null);
 
+  const [currentPage, setCurrentPage] = useState(1);
+  const pageSize = 3;
+
+  useEffect(() => {
+    queueMicrotask(() => {
+      setCurrentPage(1);
+    });
+  }, [activeCategory, activeProvider, searchQuery]);
+
   // Sync URL query params with state on mount & handle focusSearch
   useEffect(() => {
     const providerParam = searchParams.get("provider");
     const categoryParam = searchParams.get("category");
 
-    // Defer the React state updates to a microtask so we don't trigger
-    // React 19's "cascading setState in effect body" lint rule. The state
-    // values are still applied before the next paint, so behaviour is
-    // identical to a synchronous call.
     queueMicrotask(() => {
       if (providerParam === "antigravity" || providerParam === "minimax") {
         setActiveProvider(providerParam);
@@ -172,7 +63,6 @@ export function SkillCatalogClient({
     });
 
     if (searchParams.get("focusSearch") === "true") {
-      // Small timeout to guarantee DOM has painted and input is interactable
       const timer = setTimeout(() => {
         if (searchInputRef.current) {
           searchInputRef.current.focus();
@@ -185,8 +75,6 @@ export function SkillCatalogClient({
   // Update URL query params when state changes
   useEffect(() => {
     const params = new URLSearchParams(searchParams.toString());
-    
-    // focusSearch is a one-time navigation trigger, remove it from subsequent URL states
     params.delete("focusSearch");
 
     if (activeProvider) {
@@ -209,7 +97,6 @@ export function SkillCatalogClient({
     }
   }, [activeProvider, activeCategory, searchParams, router]);
 
-  const [isCategoriesOpen, setIsCategoriesOpen] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
   const { language, t } = useLanguage();
 
@@ -298,10 +185,7 @@ export function SkillCatalogClient({
     return searchResults.map((r) => r.item);
   }, [categoryScopedSkills, scopedFuse, searchQuery]);
 
-
-
   const filteredTotal = categoryScopedSkills.length;
-
 
   const handleCategoryClick = useCallback((categoryId: CategoryId | null): void => {
     setActiveCategory((prev) => (prev === categoryId ? null : categoryId));
@@ -334,6 +218,35 @@ export function SkillCatalogClient({
     return params.toString();
   }, [activeProvider, activeCategory, searchQuery]);
 
+  const totalPages = Math.ceil(filteredSkills.length / pageSize);
+  const activePage = Math.min(currentPage, Math.max(1, totalPages));
+
+  const paginatedSkills = useMemo(() => {
+    const start = (activePage - 1) * pageSize;
+    return filteredSkills.slice(start, start + pageSize);
+  }, [filteredSkills, activePage, pageSize]);
+
+  const displayCardsProps = useMemo<DisplayCardProps[]>(() => {
+    return paginatedSkills.map((skill) => {
+      const detailHref = currentQueryString
+        ? `/skills/${skill.slug}?${currentQueryString}`
+        : `/skills/${skill.slug}`;
+
+      return {
+        id: `skill-${skill.slug}`,
+        slug: skill.slug,
+        title: skill.title,
+        description: skill.oneLiner || skill.description,
+        date: skill.lastVerified,
+        icon: CATEGORIES[skill.category as CategoryId]?.icon || "🧩",
+        href: detailHref,
+        onClick: (e: React.MouseEvent<HTMLAnchorElement | HTMLDivElement>) => {
+          navigateTo(e as React.MouseEvent<HTMLAnchorElement>, detailHref);
+        },
+      };
+    });
+  }, [paginatedSkills, currentQueryString, navigateTo]);
+
   useEffect(() => {
     if (typeof window !== "undefined") {
       const transition = window.__transition;
@@ -345,10 +258,31 @@ export function SkillCatalogClient({
     }
   }, []);
 
+  const handlePrevPage = () => {
+    setCurrentPage((prev) => Math.max(prev - 1, 1));
+  };
+
+  const handleNextPage = () => {
+    setCurrentPage((prev) => Math.min(prev + 1, totalPages));
+  };
+
   return (
-    <div className="min-h-screen pt-24 bg-[#f4f6fc] text-slate-800 relative overflow-clip pb-16 transition-colors duration-300">
-      {/* Dynamic Background Cyberpunk Mesh Grid */}
-      <MeshGridBackground />
+    <div className="min-h-screen pt-28 bg-transparent text-slate-100 relative overflow-hidden pb-20 transition-colors duration-300">
+      <TahoeBackground />
+
+      {/* Premium Ambient Background Aurora/Glow effects */}
+      <div className="absolute inset-0 overflow-hidden pointer-events-none z-0">
+        <div className="absolute top-[-10%] left-[-10%] w-[50%] h-[50%] rounded-full bg-indigo-500/10 blur-[120px] animate-pulse" style={{ animationDuration: "12s" }} />
+        <div className="absolute bottom-[-10%] right-[-10%] w-[50%] h-[50%] rounded-full bg-purple-500/10 blur-[120px] animate-pulse" style={{ animationDuration: "16s" }} />
+        {/* Subtle grid lines for high tech coding aesthetic */}
+        <div 
+          className="absolute inset-0 opacity-[0.03]" 
+          style={{ 
+            backgroundImage: "linear-gradient(to right, rgba(255,255,255,0.1) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.1) 1px, transparent 1px)",
+            backgroundSize: "40px 40px"
+          }} 
+        />
+      </div>
 
       <motion.div
         variants={{
@@ -363,33 +297,62 @@ export function SkillCatalogClient({
         }}
         initial="initial"
         animate={isExiting ? "exit" : "animate"}
-        className="will-change-transform will-change-opacity origin-top transform-gpu"
+        className="will-change-transform will-change-opacity origin-top transform-gpu relative z-10"
       >
-        {/* Main Layout Grid */}
-        <div className="max-w-6xl mx-auto px-6 relative z-10">
-        <div className="flex flex-col lg:flex-row gap-8 items-start">
+        <div className="max-w-4xl mx-auto px-6 space-y-12">
           
-          {/* ==================================================================
-              COL 1: SIDEBAR LEFT (280px / Index & Filters)
-              ================================================================== */}
-          <aside className="hidden lg:block lg:w-60 shrink-0 lg:sticky lg:top-20 max-h-[calc(100vh-120px)] overflow-y-auto pr-1 space-y-6 scrollbar-none select-none">
-            
-            {/* Desktop Categories Vertical Menu */}
-            <div className="hidden lg:block space-y-2">
-              <span className="text-[10px] font-mono tracking-[0.2em] font-bold text-slate-400 uppercase block mb-3">
-                {t("catalog.index")}
-              </span>
+          {/* Header Title Section (Premium Mirror Glass Console) */}
+          <div className="max-w-2xl mx-auto p-6 sm:p-8 rounded-3xl border border-white/10 bg-white/[0.02] backdrop-blur-xl shadow-[0_8px_32px_0_rgba(0,0,0,0.4)] text-center space-y-4 relative overflow-hidden before:absolute before:inset-0 before:bg-gradient-to-tr before:from-white/5 before:to-transparent before:pointer-events-none transition-all duration-300 hover:border-white/20 hover:bg-white/[0.04]">
+            <h1 className="text-3xl sm:text-4xl font-black tracking-wider bg-gradient-to-r from-teal-300 via-cyan-200 to-indigo-300 bg-clip-text text-transparent uppercase font-mono drop-shadow-[0_2px_10px_rgba(99,102,241,0.25)]">
+              {t("catalog.title") || "Skillbook Agents"}
+            </h1>
+            <p className="text-[11px] sm:text-xs text-slate-300 max-w-md mx-auto leading-relaxed font-mono tracking-wide opacity-80">
+              {t("catalog.subtitle") || "Khám phá bộ sưu tập kỹ năng chuyên biệt cho AI Agents — được phân loại, kiểm chứng và giải thích chi tiết bằng mã nguồn."}
+            </p>
+          </div>
+
+          {/* Interactive Search Console */}
+          <div className="max-w-md mx-auto w-full relative z-20">
+            <form role="search" onSubmit={(e) => e.preventDefault()} className="relative flex items-center bg-white/[0.03] border border-white/10 focus-within:border-teal-400/50 focus-within:shadow-[0_0_25px_rgba(45,212,191,0.2)] focus-within:bg-white/[0.08] backdrop-blur-xl transition-all duration-300 rounded-full w-full px-4 py-2.5">
+              <label htmlFor="skill-search" className="sr-only">{t("nav.search")}</label>
+              <Search size={16} className="text-slate-400 mr-3" />
+              <input
+                ref={searchInputRef}
+                type="text"
+                placeholder={isMobile ? t("catalog.mobileSearchPlaceholder") : t("catalog.searchPlaceholder")}
+                value={searchVal}
+                onChange={(e) => setSearchVal(e.target.value)}
+                className="w-full bg-transparent border-none text-slate-100 placeholder:text-slate-500 outline-none text-xs font-mono"
+                id="skill-search"
+              />
+              
+              {/* Status Badge */}
+              <div className="absolute right-3 font-mono text-[9px] font-bold px-2 py-0.5 rounded bg-white/5 border border-white/10 select-none pointer-events-none flex items-center gap-1.5">
+                <span className={cn(
+                  "h-1.5 w-1.5 rounded-full",
+                  searchVal ? "bg-indigo-400 animate-pulse" : "bg-emerald-400"
+                )} aria-hidden="true" />
+                <span className="text-slate-400">
+                  {searchVal ? `FOUND: ${filteredSkills.length}` : `TOTAL: ${filteredTotal}`}
+                </span>
+              </div>
+            </form>
+          </div>
+
+          {/* Filter Pills Hub */}
+          <div className="space-y-4">
+            {/* Category selection bar */}
+            <div className="flex flex-wrap justify-center gap-2 max-w-2xl mx-auto z-20">
               <button
                 onClick={() => handleCategoryClick(null)}
                 className={cn(
-                  "w-full text-left font-mono text-xs px-3.5 py-2 rounded-xl transition-all duration-200 cursor-pointer flex items-center justify-between group border border-transparent",
-                  !activeCategory 
-                    ? "bg-indigo-50/80 text-indigo-600 font-bold border-indigo-100 shadow-sm" 
-                    : "text-slate-600 hover:text-indigo-600 hover:bg-white/80"
+                  "chip px-4 py-1.5 rounded-full font-mono text-[10px] sm:text-xs border transition-all duration-200 cursor-pointer shadow-sm active:scale-95",
+                  !activeCategory
+                    ? "bg-teal-500/20 border-teal-400 text-teal-200 font-bold shadow-[0_0_15px_rgba(45,212,191,0.25)] backdrop-blur-xl"
+                    : "bg-white/[0.03] border-white/10 text-slate-300 hover:bg-white/[0.08] hover:border-white/20 hover:text-white backdrop-blur-md"
                 )}
               >
-                <span>{t("catalog.allDocs")}</span>
-                <span className="text-[10px] opacity-70 font-semibold">{providerFilteredSkillsCount}</span>
+                {t("catalog.allDocs") || "Tất cả"} ({providerFilteredSkillsCount})
               </button>
 
               {sortedCategories.map((cat) => {
@@ -399,413 +362,247 @@ export function SkillCatalogClient({
                     key={cat.id}
                     onClick={() => handleCategoryClick(cat.id)}
                     className={cn(
-                      "w-full text-left font-mono text-xs px-3.5 py-2 rounded-xl transition-all duration-200 cursor-pointer flex items-center justify-between group border border-transparent",
-                      isActive 
-                        ? "bg-indigo-50/80 text-indigo-600 font-bold border-indigo-100 shadow-sm" 
-                        : "text-slate-600 hover:text-indigo-600 hover:bg-white/80"
+                      "chip px-4 py-1.5 rounded-full font-mono text-[10px] sm:text-xs border transition-all duration-200 cursor-pointer shadow-sm active:scale-95",
+                      isActive
+                        ? "bg-teal-500/20 border-teal-400 text-teal-200 font-bold shadow-[0_0_15px_rgba(45,212,191,0.25)] backdrop-blur-xl"
+                        : "bg-white/[0.03] border-white/10 text-slate-300 hover:bg-white/[0.08] hover:border-white/20 hover:text-white backdrop-blur-md"
                     )}
                   >
-                    <span className="truncate">{cat.icon} {t(("category." + cat.id) as TranslationKey) || cat.label}</span>
-                    <span className="text-[10px] opacity-70 font-semibold">
-                       {currentCategoryCountMap[cat.id] || 0}
-                    </span>
+                    <span>{cat.icon} {t(("category." + cat.id) as TranslationKey) || cat.label}</span>
+                    <span className="ml-1.5 opacity-60 font-semibold">({currentCategoryCountMap[cat.id] || 0})</span>
                   </button>
                 );
               })}
             </div>
 
-            {/* Source / Engine Filters */}
+            {/* Source/Engine Selector */}
             {(() => {
               const antigravityCount = localizedSkills.filter(s => s.provider === "antigravity").length;
               const minimaxCount = localizedSkills.filter(s => s.provider === "minimax").length;
               if (antigravityCount === 0 && minimaxCount === 0) return null;
               return (
-                <div className="space-y-2">
-                  <span className="text-[10px] font-mono tracking-[0.2em] font-bold text-slate-400 uppercase block mb-2">
-                    {t("catalog.sources")}
-                  </span>
-                  <div className="flex flex-wrap lg:flex-col gap-1.5">
-                    {antigravityCount > 0 && (
-                      <button
-                        onClick={() => setActiveProvider(prev => prev === "antigravity" ? null : "antigravity")}
-                        className={cn(
-                          "text-[10px] font-mono text-left px-3 py-1.5 rounded-lg border cursor-pointer transition-all duration-150 flex items-center justify-between w-full",
-                          activeProvider === "antigravity"
-                            ? "bg-indigo-50 border-indigo-200 text-indigo-600 font-bold shadow-sm"
-                            : "bg-white/60 border-slate-200/60 text-slate-600 hover:text-indigo-600 hover:bg-white"
-                        )}
-                      >
-                        <span>{t("nav.antigravity")}</span>
-                        <span className={cn(
-                          "text-[9px] font-bold px-1.5 py-0.2 rounded font-mono",
-                          activeProvider === "antigravity" ? "bg-indigo-100 text-indigo-700" : "bg-slate-100 text-slate-500"
-                        )}>
-                          {antigravityCount}
-                        </span>
-                      </button>
-                    )}
-                    {minimaxCount > 0 && (
-                      <button
-                        onClick={() => setActiveProvider(prev => prev === "minimax" ? null : "minimax")}
-                        className={cn(
-                          "text-[10px] font-mono text-left px-3 py-1.5 rounded-lg border cursor-pointer transition-all duration-150 flex items-center justify-between w-full",
-                          activeProvider === "minimax"
-                            ? "bg-indigo-50 border-indigo-200 text-indigo-600 font-bold shadow-sm"
-                            : "bg-white/60 border-slate-200/60 text-slate-600 hover:text-indigo-600 hover:bg-white"
-                        )}
-                      >
-                        <span>{t("nav.minimax")}</span>
-                        <span className={cn(
-                          "text-[9px] font-bold px-1.5 py-0.2 rounded font-mono",
-                          activeProvider === "minimax" ? "bg-indigo-100 text-indigo-700" : "bg-slate-100 text-slate-500"
-                        )}>
-                          {minimaxCount}
-                        </span>
-                      </button>
-                    )}
-                  </div>
+                <div className="flex justify-center gap-3">
+                  {antigravityCount > 0 && (
+                    <button
+                      onClick={() => setActiveProvider(prev => prev === "antigravity" ? null : "antigravity")}
+                      className={cn(
+                        "text-[9px] font-mono px-3 py-1.5 rounded-full border cursor-pointer transition-all duration-150 flex items-center gap-2",
+                        activeProvider === "antigravity"
+                          ? "bg-teal-500/20 border-teal-400 text-teal-200 font-bold shadow-[0_0_15px_rgba(45,212,191,0.25)] backdrop-blur-xl"
+                          : "bg-white/[0.03] border-white/10 text-slate-300 hover:bg-white/[0.08] hover:text-white backdrop-blur-md"
+                      )}
+                    >
+                      <Filter size={10} />
+                      <span>{t("nav.antigravity")} ({antigravityCount})</span>
+                    </button>
+                  )}
+                  {minimaxCount > 0 && (
+                    <button
+                      onClick={() => setActiveProvider(prev => prev === "minimax" ? null : "minimax")}
+                      className={cn(
+                        "text-[9px] font-mono px-3 py-1.5 rounded-full border cursor-pointer transition-all duration-150 flex items-center gap-2",
+                        activeProvider === "minimax"
+                          ? "bg-teal-500/20 border-teal-400 text-teal-200 font-bold shadow-[0_0_15px_rgba(45,212,191,0.25)] backdrop-blur-xl"
+                          : "bg-white/[0.03] border-white/10 text-slate-300 hover:bg-white/[0.08] hover:text-white backdrop-blur-md"
+                      )}
+                    >
+                      <Filter size={10} />
+                      <span>{t("nav.minimax")} ({minimaxCount})</span>
+                    </button>
+                  )}
                 </div>
               );
             })()}
-
-
-
-          </aside>
-
-          {/* ==================================================================
-              COL 2: MAIN CONTENT PANEL (75% / Search & List)
-              ================================================================== */}
-          <div className="flex-1 min-w-0 w-full space-y-6">
-            {/* SEO & Docs Header Title */}
-            <div className="border-b border-slate-200/60 pb-4">
-              <h1 className="text-xl sm:text-2xl font-bold font-mono tracking-tight text-indigo-600 uppercase">
-                {t("catalog.title")}
-              </h1>
-              <p className="text-xs text-slate-500 mt-1 font-mono">
-                {t("catalog.subtitle")}
-              </p>
-            </div>
-
-            {/* Mobile Categories Collapsible List */}
-            <div className="lg:hidden w-full select-none">
-              <button
-                onClick={() => setIsCategoriesOpen(!isCategoriesOpen)}
-                className="w-full py-3 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-mono font-bold text-slate-700 flex items-center justify-between cursor-pointer shadow-sm active:scale-[0.99] transition-all"
-              >
-                <div className="flex items-center gap-2 min-w-0">
-                  {activeCategory ? (
-                    <>
-                      <span className="shrink-0">{CATEGORIES[activeCategory]?.icon}</span>
-                      <span className="truncate text-left text-slate-800 font-sans font-semibold">
-                        {t(("category." + activeCategory) as TranslationKey) || CATEGORIES[activeCategory]?.label}
-                      </span>
-                    </>
-                  ) : (
-                    <>
-                      <span className="shrink-0">🌐</span>
-                      <span className="truncate text-left text-slate-800 font-sans font-semibold">
-                        {t("catalog.allDocs")}
-                      </span>
-                    </>
-                  )}
-                </div>
-                <span className="text-[9px] text-indigo-500 font-bold shrink-0 ml-2">
-                  {isCategoriesOpen ? t("catalog.mobileHide") : t("catalog.mobileShow")}
-                </span>
-              </button>
-
-              <AnimatePresence initial={false}>
-                {isCategoriesOpen && (
-                  <motion.div
-                    initial={{ height: 0, opacity: 0 }}
-                    animate={{ height: "auto", opacity: 1 }}
-                    exit={{ height: 0, opacity: 0 }}
-                    transition={{ duration: 0.2 }}
-                    className="overflow-hidden mt-2 bg-white/80 border border-slate-200 rounded-2xl p-2 space-y-1 shadow-sm"
-                  >
-                    <button
-                      onClick={() => {
-                        handleCategoryClick(null);
-                        setIsCategoriesOpen(false);
-                      }}
-                      className={cn(
-                        "w-full text-left font-mono text-[11px] px-3.5 py-2.5 rounded-xl transition-all duration-200 cursor-pointer flex items-center justify-between group border border-transparent",
-                        !activeCategory 
-                          ? "bg-gradient-to-r from-indigo-600 to-purple-600 text-white font-bold shadow-sm" 
-                          : "text-slate-600 hover:text-indigo-600 hover:bg-white/80"
-                      )}
-                    >
-                      <span>{t("catalog.allDocs")}</span>
-                      <span className={cn(
-                        "text-[9px] font-bold px-1.5 py-0.5 rounded",
-                        !activeCategory ? "bg-white/20 text-white" : "bg-slate-100 text-slate-500"
-                      )}>{providerFilteredSkillsCount}</span>
-                    </button>
-
-                    {sortedCategories.map((cat) => {
-                      const isActive = activeCategory === cat.id;
-                      return (
-                        <button
-                          key={cat.id}
-                          onClick={() => {
-                            handleCategoryClick(cat.id);
-                            setIsCategoriesOpen(false);
-                          }}
-                          className={cn(
-                            "w-full text-left font-mono text-[11px] px-3.5 py-2.5 rounded-xl transition-all duration-200 cursor-pointer flex items-center justify-between group border border-transparent",
-                            isActive 
-                              ? "bg-gradient-to-r from-indigo-600 to-purple-600 text-white font-bold shadow-sm" 
-                              : "text-slate-600 hover:text-indigo-600 hover:bg-white/80"
-                          )}
-                        >
-                          <span className="truncate">{cat.icon} {t(("category." + cat.id) as TranslationKey) || cat.label}</span>
-                          <span className={cn(
-                            "text-[9px] font-bold px-1.5 py-0.5 rounded",
-                            isActive ? "bg-white/20 text-white" : "bg-slate-100 text-slate-500"
-                          )}>
-                            {currentCategoryCountMap[cat.id] || 0}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
-
-
-
-            {/* Search Control Hub */}
-            <div className="flex items-center gap-3">
-              <form role="search" onSubmit={(e) => e.preventDefault()} className="relative flex-1 bg-white/80 border border-slate-200 focus-within:border-indigo-500/50 focus-within:shadow-[0_0_15px_rgba(99,102,241,0.1)] transition-all duration-300 flex items-center rounded-xl w-full">
-                <label htmlFor="skill-search" className="sr-only">{t("nav.search")}</label>
-                <Search
-                  size={15}
-                  className="absolute left-3.5 text-slate-400"
-                  aria-hidden="true"
-                />
-                <input
-                  ref={searchInputRef}
-                  type="text"
-                  placeholder={isMobile ? t("catalog.mobileSearchPlaceholder") : t("catalog.searchPlaceholder")}
-                  value={searchVal}
-                  onChange={(e) => setSearchVal(e.target.value)}
-                  className="w-full pl-10 pr-32 py-2.5 bg-transparent border-none rounded-xl text-xs text-slate-800 placeholder:text-slate-400 outline-none font-mono"
-                  id="skill-search"
-                />
-                
-                {/* Tech Badge Status Indicator */}
-                <div className="absolute right-3 font-mono text-[9px] font-bold px-2 py-0.5 rounded bg-slate-100 border border-slate-200 select-none pointer-events-none flex items-center gap-1.5">
-                  <span className={cn(
-                    "h-1 w-1 rounded-full transition-all duration-300",
-                    searchVal ? "bg-indigo-500 animate-pulse" : "bg-emerald-500"
-                  )} aria-hidden="true" />
-                  <span className="text-slate-500">
-                    {searchVal ? `FOUND: ${filteredSkills.length}` : `TOTAL: ${filteredTotal}`}
-                  </span>
-                </div>
-              </form>
-            </div>
-
-            {/* Active filters display bar */}
-            {hasFilters && (
-              <div className="hidden sm:flex items-center gap-1.5 flex-wrap text-[10px] font-mono text-slate-400">
-                <span>{t("catalog.activeFilters")}</span>
-                {searchVal && (
-                  <span className="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-slate-600">
-                    {t("catalog.filterSearch")} &quot;{searchVal}&quot;
-                  </span>
-                )}
-                {activeCategory && (
-                  <span className="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-slate-600">
-                    {t("catalog.filterCategory")} {t(("category." + activeCategory) as TranslationKey) || CATEGORIES[activeCategory]?.label || activeCategory}
-                  </span>
-                )}
-                {activeProvider && (
-                  <span className="px-2 py-0.5 rounded bg-slate-100 border border-slate-200 text-slate-600">
-                    {t("catalog.filterSource")} {activeProvider === "antigravity" ? t("nav.antigravity") : t("nav.minimax")}
-                  </span>
-                )}
-
-                <button
-                  onClick={clearFilters}
-                  className="text-indigo-600 hover:underline border-none bg-transparent cursor-pointer font-bold pl-1"
-                >
-                  {t("catalog.clearFilters")}
-                </button>
-              </div>
-            )}
-
-            {/* Encyclopedia Content Output */}
-            <div className="min-h-[40vh]">
-              {filteredSkills.length === 0 ? (
-                <motion.div
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -10 }}
-                  className="flex flex-col items-center justify-center text-center py-16 px-6 rounded-xl border border-slate-200 bg-white/70 backdrop-blur-md max-w-md mx-auto shadow-lg"
-                >
-                  <div className="mb-4 p-4 rounded-full bg-red-500/10 text-red-500/70 border border-red-500/10">
-                    <Search size={24} />
-                  </div>
-                  <h3 className="text-base font-bold font-mono text-slate-800 mb-1">
-                    {t("catalog.noSkills")}
-                  </h3>
-                  <p className="text-xs text-slate-500 mb-6 max-w-xs leading-relaxed">
-                    {t("catalog.noSkillsDesc")}
-                  </p>
-                  <button
-                    onClick={clearFilters}
-                    className="px-4 py-2 text-xs font-bold rounded-lg bg-gradient-to-r from-indigo-600 to-purple-600 hover:scale-[1.02] text-white transition-all duration-150 cursor-pointer shadow-lg"
-                  >
-                    {t("catalog.clearSearchFilters")}
-                  </button>
-                </motion.div>
-              ) : (
-                <motion.div
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  className="skills-table-container border-0 sm:border border-slate-200 bg-transparent sm:bg-white/70 backdrop-blur-none sm:backdrop-blur-md rounded-none sm:rounded-xl overflow-hidden shadow-none sm:shadow-[0_8px_30px_rgba(0,0,0,0.025)]"
-                >
-                  {/* Header Row */}
-                  <div className="hidden sm:flex items-center justify-between py-2.5 px-4 bg-slate-50/50 border-b border-slate-200/60 text-[10px] text-slate-400 uppercase tracking-wider font-mono font-bold">
-                    <div className="w-[35%]">{t("catalog.tableHeaderSyntax")}</div>
-                    <div className="w-[53%]">{t("catalog.tableHeaderDesc")}</div>
-                    <div className="w-[12%] text-right whitespace-nowrap">{t("catalog.tableHeaderDocs")}</div>
-                  </div>
-
-                  {/* Skills flat list with smooth transition */}
-                  <motion.div
-                    variants={containerVariants}
-                    initial="hidden"
-                    animate="visible"
-                    className="grid grid-cols-2 gap-3 sm:flex sm:flex-col sm:divide-y sm:divide-slate-100"
-                  >
-                    <AnimatePresence mode="popLayout">
-                      {filteredSkills.map((skill) => (
-                        <motion.div
-                          key={skill.slug}
-                          variants={cardVariants}
-                          layout
-                          className="w-full"
-                        >
-                          <SkillRow skill={skill} navigateTo={navigateTo} filterQueryString={currentQueryString} />
-                        </motion.div>
-                      ))}
-                    </AnimatePresence>
-                  </motion.div>
-                </motion.div>
-              )}
-            </div>
-
-
           </div>
 
-        </div>
-        </div>
+          {/* Clean active filters indicator */}
+          {hasFilters && (
+            <div className="flex items-center justify-center gap-2 text-[10px] font-mono text-slate-500">
+              <span>{t("catalog.activeFilters") || "Đang lọc:"}</span>
+              <button
+                onClick={clearFilters}
+                className="text-indigo-400 hover:underline border-none bg-transparent cursor-pointer font-bold"
+              >
+                {t("catalog.clearFilters") || "[Xóa bộ lọc]"}
+              </button>
+            </div>
+          )}
 
-      {/* Embedded style elements for Hologram cards hover shadow effects and card override resets */}
+          {/* Central Main Stage: 3D Stacked Cards display with flanking Navigation Buttons */}
+          <div className="relative w-full min-h-[350px] flex items-center justify-between select-none">
+            {filteredSkills.length === 0 ? (
+              <motion.div
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -10 }}
+                className="flex flex-col items-center justify-center text-center py-16 px-6 rounded-2xl border border-white/10 bg-white/5 backdrop-blur-md max-w-sm mx-auto shadow-xl w-full"
+              >
+                <div className="mb-4 p-4 rounded-full bg-red-500/10 text-red-400 border border-red-500/10">
+                  <Search size={24} />
+                </div>
+                <h3 className="text-sm font-bold font-mono text-slate-200 mb-1">
+                  {t("catalog.noSkills") || "Không tìm thấy kỹ năng"}
+                </h3>
+                <p className="text-xs text-slate-400 mb-6 max-w-xs leading-relaxed font-mono">
+                  {t("catalog.noSkillsDesc") || "Vui lòng thử lại với từ khóa hoặc danh mục khác."}
+                </p>
+                <button
+                  onClick={clearFilters}
+                  className="px-4 py-2 text-xs font-bold rounded-lg bg-gradient-to-r from-indigo-600 to-purple-600 hover:scale-[1.02] text-white transition-all duration-150 cursor-pointer shadow-lg"
+                >
+                  {t("catalog.clearSearchFilters") || "Đặt lại bộ lọc"}
+                </button>
+              </motion.div>
+            ) : (
+              <>
+                {/* Flanking Left Navigation Button */}
+                <div className="hidden sm:block shrink-0">
+                  <button
+                    onClick={handlePrevPage}
+                    disabled={activePage === 1}
+                    aria-label="Previous Page"
+                    className={cn(
+                      "w-12 h-12 rounded-full border flex items-center justify-center transition-all duration-300 cursor-pointer backdrop-blur-xl shadow-md active:scale-90",
+                      activePage === 1
+                        ? "bg-white/5 border-white/5 text-slate-600 cursor-not-allowed"
+                        : "bg-white/[0.03] border-white/10 text-slate-200 hover:bg-white/[0.1] hover:border-white/30 hover:text-white backdrop-blur-xl shadow-[0_4px_24px_rgba(0,0,0,0.3)] hover:shadow-[0_8px_32px_rgba(99,102,241,0.15)]"
+                    )}
+                  >
+                    <ChevronLeft size={20} />
+                  </button>
+                </div>
+
+                {/* Main Card Stage */}
+                <div className="flex-1 max-w-[22rem] mx-auto relative h-[250px] flex items-center justify-center">
+                  <AnimatePresence mode="wait">
+                    <motion.div
+                      key={activePage}
+                      initial={{ opacity: 0, x: 30, rotate: -2 }}
+                      animate={{ opacity: 1, x: 0, rotate: 0 }}
+                      exit={{ opacity: 0, x: -30, rotate: 2 }}
+                      transition={{ duration: 0.35, ease: "easeOut" }}
+                      className="w-full h-full absolute inset-0 flex items-center justify-center"
+                    >
+                      <DisplayCards cards={displayCardsProps} />
+                    </motion.div>
+                  </AnimatePresence>
+                </div>
+
+                {/* Flanking Right Navigation Button */}
+                <div className="hidden sm:block shrink-0">
+                  <button
+                    onClick={handleNextPage}
+                    disabled={activePage === totalPages}
+                    aria-label="Next Page"
+                    className={cn(
+                      "w-12 h-12 rounded-full border flex items-center justify-center transition-all duration-300 cursor-pointer backdrop-blur-xl shadow-md active:scale-90",
+                      activePage === totalPages
+                        ? "bg-white/5 border-white/5 text-slate-600 cursor-not-allowed"
+                        : "bg-white/[0.03] border-white/10 text-slate-200 hover:bg-white/[0.1] hover:border-white/30 hover:text-white backdrop-blur-xl shadow-[0_4px_24px_rgba(0,0,0,0.3)] hover:shadow-[0_8px_32px_rgba(99,102,241,0.15)]"
+                    )}
+                  >
+                    <ChevronRight size={20} />
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+
+          {/* Compact Pagination and progress info for Mobile view and statistics */}
+          {totalPages >= 1 && (
+            <div className="space-y-4">
+              {/* Mobile controls row */}
+              <div className="flex sm:hidden items-center justify-between px-6 select-none font-mono text-xs">
+                <button
+                  onClick={handlePrevPage}
+                  disabled={activePage === 1}
+                  className={cn(
+                    "px-4 py-2 rounded-full border cursor-pointer",
+                    activePage === 1
+                      ? "bg-white/5 border-white/5 text-slate-600 cursor-not-allowed"
+                      : "bg-white/10 border-white/10 text-slate-200"
+                  )}
+                >
+                  ← {t("catalog.prev" as TranslationKey) || "Trước"}
+                </button>
+                <span className="text-slate-400 font-bold">{activePage} / {totalPages}</span>
+                <button
+                  onClick={handleNextPage}
+                  disabled={activePage === totalPages}
+                  className={cn(
+                    "px-4 py-2 rounded-full border cursor-pointer",
+                    activePage === totalPages
+                      ? "bg-white/5 border-white/5 text-slate-600 cursor-not-allowed"
+                      : "bg-white/10 border-white/10 text-slate-200"
+                  )}
+                >
+                  {t("catalog.next" as TranslationKey) || "Sau"} →
+                </button>
+              </div>
+
+              {/* Progress status indicators (number buttons for E2E tests and premium page navigation) */}
+              <div className="flex items-center justify-center gap-2 select-none">
+                {Array.from({ length: totalPages }).map((_, idx) => {
+                  const pageNum = idx + 1;
+                  const isActive = pageNum === activePage;
+                  return (
+                    <button
+                      key={pageNum}
+                      onClick={() => setCurrentPage(pageNum)}
+                      className={cn(
+                        "w-7 h-7 rounded-lg border transition-all duration-150 flex items-center justify-center font-bold text-[11px] cursor-pointer",
+                        isActive
+                          ? "bg-indigo-50 border-teal-400 text-teal-200 shadow-[0_0_15px_rgba(45,212,191,0.3)] backdrop-blur-xl"
+                          : "bg-white/[0.03] border-white/10 text-slate-400 hover:bg-white/[0.08] hover:text-white backdrop-blur-md"
+                      )}
+                      aria-label={`Go to page ${pageNum}`}
+                    >
+                      {pageNum}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Page Number statistics label */}
+              <p className="text-center font-mono text-[10px] text-slate-500 select-none uppercase tracking-wider">
+                Trang {activePage} / {totalPages} — {t("catalog.showingSkills" as TranslationKey) || "Đang hiển thị"} {paginatedSkills.length}/{filteredSkills.length} kỹ năng
+              </p>
+            </div>
+          )}
+
+        </div>
+      </motion.div>
+
+      {/* Embedding necessary style fixes. We removed all older overrides that borked card transforms. */}
       <style dangerouslySetInnerHTML={{ __html: `
-        @media (min-width: 640px) {
-          /* Override global .skill-card card-like styles inside the skills list container */
-          .skills-table-container .skill-card {
-            display: flex !important;
-            flex-direction: row !important;
-            align-items: center !important;
-            justify-content: space-between !important;
-            gap: 0 !important;
-            padding: 0.75rem 1rem !important;
-            background: transparent !important;
-            border: none !important;
-            border-bottom: 1px solid rgba(148, 163, 184, 0.12) !important;
-            border-radius: 0 !important;
-            transform: none !important;
-            box-shadow: none !important;
-            transition: background 0.15s ease !important;
-          }
-          
-          .skills-table-container .skill-card:hover {
-            background: rgba(99, 102, 241, 0.025) !important;
-            border-bottom-color: rgba(148, 163, 184, 0.25) !important;
-            transform: none !important;
-            box-shadow: none !important;
-          }
+        /* Maintain absolute stack layout and allow card rotation/skew to rendering correctly */
+        .skills-cards-container {
+          perspective: 1000px;
         }
 
-        @media (max-width: 639px) {
-          /* Style .skill-card as beautiful compact light-themed cards on mobile view */
-          .skills-table-container .skill-card {
-            display: flex !important;
-            flex-direction: column !important;
-            gap: 0.35rem !important;
-            padding: 0.75rem 0.85rem !important;
-            background: #ffffff !important;
-            border: 1px solid rgba(226, 232, 240, 0.9) !important;
-            border-radius: 0.75rem !important;
-            box-shadow: 0 4px 12px rgba(99, 102, 241, 0.02), 
-                        0 1px 2px rgba(0, 0, 0, 0.025) !important;
-            transform: none !important;
-            transition: all 0.2s ease-in-out !important;
-            color: #1e293b !important;
-          }
-          
-          .skills-table-container .skill-card:hover,
-          .skills-table-container .skill-card:active {
-            background: #f8fafc !important;
-            border-color: rgba(99, 102, 241, 0.35) !important;
-            box-shadow: 0 6px 16px rgba(99, 102, 241, 0.05), 
-                        0 1px 3px rgba(99, 102, 241, 0.02) !important;
-            transform: translateY(-1px) !important;
-          }
+        /* Reset all global .skill-card styles from globals.css to let the inner card div control styling */
+        .skill-card {
+          display: block !important;
+          background: transparent !important;
+          border: none !important;
+          padding: 0 !important;
+          margin: 0 !important;
+          box-shadow: none !important;
+          transform: none !important;
+          transition: none !important;
+          gap: 0 !important;
+          border-radius: 0 !important;
+          width: auto !important;
+          height: auto !important;
         }
 
-        .skill-card-glow {
-          position: relative;
-        }
-        .skill-card-glow::before {
-          content: '';
-          position: absolute;
-          inset: 0;
-          border-radius: 0.75rem;
-          padding: 1.1px;
-          background: radial-gradient(
-            180px circle at var(--mouse-x, 0px) var(--mouse-y, 0px),
-            rgba(99, 102, 241, 0.25) 0%,
-            rgba(167, 139, 250, 0.15) 50%,
-            transparent 100%
-          );
-          -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-          -webkit-mask-composite: xor;
-          mask-composite: exclude;
-          pointer-events: none;
-          opacity: 0;
-          transition: opacity 0.3s ease;
-          z-index: 2;
-        }
-        .skill-card-glow:hover::before {
-          opacity: 1;
-        }
-        .skill-card-glow::after {
-          content: '';
-          position: absolute;
-          inset: 0;
-          border-radius: 0.75rem;
-          background: radial-gradient(
-            220px circle at var(--mouse-x, 0px) var(--mouse-y, 0px),
-            rgba(99, 102, 241, 0.03) 0%,
-            rgba(167, 139, 250, 0.01) 50%,
-            transparent 100%
-          );
-          pointer-events: none;
-          opacity: 0;
-          transition: opacity 0.3s ease;
-          z-index: 0;
-        }
-        .skill-card-glow:hover::after {
-          opacity: 1;
+        .skill-card:hover {
+          background: transparent !important;
+          border: none !important;
+          transform: none !important;
+          box-shadow: none !important;
         }
       `}} />
-      </motion.div>
     </div>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useEffect, useRef, memo, forwardRef } from "react";
+import { useMemo, useState, useEffect, useRef, memo, forwardRef, useCallback } from "react";
 import {
   Skill,
   CategoryConfig,
@@ -215,9 +215,14 @@ export function SkillDetailClient({
     return rawNextSkill;
   }, [rawNextSkill, language]);
   const platforms = useMemo(() => skill.platforms || ["universal"], [skill.platforms]);
-  const containerRef = useRef<HTMLDivElement>(null);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const [containerMounted, setContainerMounted] = useState(false);
+  const setContainerRef = useCallback((node: HTMLDivElement | null) => {
+    containerRef.current = node;
+    setContainerMounted(node !== null);
+  }, []);
   const [headings, setHeadings] = useState<{ id: string; text: string; level: number }[]>([]);
-  const [activeId, setActiveId] = useState<string>( "");
+  const [activeId, setActiveId] = useState<string>("");
 
   const { isExiting, navigateTo } = useTransitionNavigator();
 
@@ -239,275 +244,304 @@ export function SkillDetailClient({
 
 
 
-  // 1. Chỉ thực hiện định hình cấu trúc DOM ban đầu một lần duy nhất khi Markdown Render thay đổi
+  // 1. Định hình cấu trúc DOM và trích xuất headings bằng MutationObserver để tránh race condition
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
 
-    // --- 1.1. EXTRACT HEADINGS & SET IDs ---
-    const headingElements = container.querySelectorAll("h2, h3");
-    const items: { id: string; text: string; level: number }[] = [];
+    let observer: MutationObserver | null = null;
 
-    headingElements.forEach((el, index) => {
-      const rawText = el.textContent || "";
-      // Regex loại bỏ emoji
-      const cleanedText = rawText
-        .replace(/[\u{1F300}-\u{1F9FF}]|[\u{2600}-\u{26FF}]|[\u{2700}-\u{27BF}]|[\u{1F1E0}-\u{1F1FF}]/gu, "")
-        .trim();
-      
-      // Cập nhật lại text của thẻ H2/H3 thực tế trong DOM để loại bỏ emoji cũ kỹ mà không phá vỡ các thẻ HTML con
-      const removeEmojis = (node: ChildNode) => {
-        if (node.nodeType === 3) { // TEXT_NODE
-          node.textContent = (node.textContent || "")
-            .replace(/[\u{1F300}-\u{1F9FF}]|[\u{2600}-\u{26FF}]|[\u{2700}-\u{27BF}]|[\u{1F1E0}-\u{1F1FF}]/gu, "");
-        } else {
-          node.childNodes.forEach(removeEmojis);
-        }
-      };
-      removeEmojis(el);
-
-      let id = el.id;
-      if (!id) {
-        id = cleanedText
-          ? cleanedText
-              .toLowerCase()
-              .normalize("NFD")
-              .replace(/[\u0300-\u036f]/g, "") // Bỏ dấu tiếng Việt
-              .replace(/[^a-z0-9]+/g, "-") // Thay ký tự đặc biệt bằng gạch ngang
-              .replace(/(^-|-$)/g, "") // Bỏ gạch ngang ở đầu/cuối
-          : `heading-${index}`;
-        if (!id) id = `heading-${index}`;
-        el.id = id;
+    const extractAndDecorate = () => {
+      // Tạm thời dừng observer để tránh vòng lặp vô hạn khi cập nhật DOM
+      if (observer) {
+        observer.disconnect();
       }
 
-      items.push({
-        id,
-        text: cleanedText,
-        level: el.tagName === "H2" ? 2 : 3,
-      });
-    });
+      // --- 1.1. EXTRACT HEADINGS & SET IDs ---
+      const headingElements = container.querySelectorAll("h2, h3");
+      const items: { id: string; text: string; level: number }[] = [];
 
-    setHeadings(items);
-
-    // --- 1.2. INJECT COPY BUTTONS ON PRE ELEMENTS WITH PREMIUM MICRO-UX ---
-    const preBlocks = container.querySelectorAll("pre");
-    preBlocks.forEach((pre) => {
-      if (pre.parentElement?.classList.contains("code-block-wrapper")) {
-        // Update existing copy button text and data-lang attribute based on current language
-        const buttonEl = pre.parentElement.querySelector(".copy-button") as HTMLElement | null;
-        if (buttonEl) {
-          buttonEl.setAttribute("data-lang", language);
-        }
-        const copyTextSpan = pre.parentElement.querySelector(".copy-text") as HTMLElement | null;
-        if (copyTextSpan && copyTextSpan.innerText !== "Copied!" && copyTextSpan.innerText !== "Đã chép!") {
-          copyTextSpan.innerText = language === "vi" ? "Sao chép" : "Copy";
-        }
-        return;
-      }
-
-      const wrapper = document.createElement("div");
-      wrapper.className = "code-block-wrapper relative group/wrapper my-4 w-full";
-
-      pre.parentNode?.insertBefore(wrapper, pre);
-      wrapper.appendChild(pre);
-
-      // Get language from code class to render a visual badge
-      const codeEl = pre.querySelector("code");
-      let lang = "";
-      if (codeEl) {
-        const classList = Array.from(codeEl.classList);
-        const langClass = classList.find((c) => c.startsWith("language-"));
-        if (langClass) {
-          lang = langClass.replace("language-", "").toUpperCase();
-        }
-      }
-
-      if (lang) {
-        const langLabel = document.createElement("div");
-        langLabel.className = "absolute top-3.5 left-4 px-2 py-0.5 rounded text-[10px] font-mono font-bold tracking-wider text-zinc-500 uppercase select-none pointer-events-none border border-white/5 bg-white/2";
-        langLabel.innerText = lang;
-        wrapper.appendChild(langLabel);
-        pre.classList.add("pt-12"); // Add padding top to avoid overlapping with language badge
-      } else {
-        pre.classList.add("pt-10"); // Add some padding top for copy button spacing
-      }
-
-      // Create Premium Copy Button with visual text label
-      const button = document.createElement("button");
-      button.type = "button";
-      button.setAttribute("aria-label", t("detail.copyCommand"));
-      button.setAttribute("data-lang", language);
-      button.className =
-        "copy-button absolute top-3 right-3 px-3 py-1.5 rounded-lg border border-white/10 " +
-        "bg-zinc-900/90 hover:bg-zinc-800 text-zinc-300 hover:text-white opacity-100 transition-all duration-300 " +
-        "flex items-center gap-1.5 shadow-sm cursor-pointer z-10 hover:border-emerald-500/50 hover:shadow-[0_0_12px_rgba(16,185,129,0.15)] " +
-        "active:scale-95 text-xs font-mono font-medium";
-
-      const btnText = document.createElement("span");
-      btnText.className = "copy-text select-none";
-      btnText.innerText = language === "vi" ? "Sao chép" : "Copy";
-      button.appendChild(btnText);
-
-      const iconContainer = document.createElement("div");
-      iconContainer.className = "relative w-3 h-3 flex items-center justify-center shrink-0";
-      iconContainer.innerHTML = `
-        <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="copy-svg transition-all duration-300 transform scale-100 opacity-100" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
-        <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="check-svg absolute transition-all duration-300 transform scale-0 opacity-0 text-emerald-400" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
-      `;
-      button.appendChild(iconContainer);
-
-      button.addEventListener("click", async () => {
-        const codeText = pre.querySelector("code")?.textContent || pre.innerText || "";
-        const copied = await copyToClipboard(codeText);
+      headingElements.forEach((el, index) => {
+        const rawText = el.textContent || "";
+        const cleanedText = rawText
+          .replace(/[\u{1F300}-\u{1F9FF}]|[\u{2600}-\u{26FF}]|[\u{2700}-\u{27BF}]|[\u{1F1E0}-\u{1F1FF}]/gu, "")
+          .trim();
         
-        if (copied) {
-          const copySvg = button.querySelector(".copy-svg");
-          const checkSvg = button.querySelector(".check-svg");
+        const removeEmojis = (node: ChildNode) => {
+          if (node.nodeType === 3) { // TEXT_NODE
+            const currentVal = node.textContent || "";
+            const newVal = currentVal.replace(/[\u{1F300}-\u{1F9FF}]|[\u{2600}-\u{26FF}]|[\u{2700}-\u{27BF}]|[\u{1F1E0}-\u{1F1FF}]/gu, "");
+            if (currentVal !== newVal) {
+              node.textContent = newVal;
+            }
+          } else {
+            node.childNodes.forEach(removeEmojis);
+          }
+        };
+        removeEmojis(el);
 
-          const currentLang = button.getAttribute("data-lang") || "vi";
-          btnText.innerText = currentLang === "vi" ? "Đã chép!" : "Copied!";
-          button.classList.add("border-emerald-500/50", "bg-emerald-950/20", "text-emerald-400");
-          button.classList.remove("border-white/10", "bg-zinc-900/90", "text-zinc-300", "hover:text-white");
-
-          copySvg?.classList.add("scale-0", "opacity-0");
-          copySvg?.classList.remove("scale-100", "opacity-100");
-
-          checkSvg?.classList.add("scale-100", "opacity-100");
-          checkSvg?.classList.remove("scale-0", "opacity-0");
-
-          setTimeout(() => {
-            const latestLang = button.getAttribute("data-lang") || "vi";
-            btnText.innerText = latestLang === "vi" ? "Sao chép" : "Copy";
-            button.classList.remove("border-emerald-500/50", "bg-emerald-950/20", "text-emerald-400");
-            button.classList.add("border-white/10", "bg-zinc-900/90", "text-zinc-300", "hover:text-white");
-
-            copySvg?.classList.remove("scale-0", "opacity-0");
-            copySvg?.classList.add("scale-100", "opacity-100");
-
-            checkSvg?.classList.remove("scale-100", "opacity-100");
-            checkSvg?.classList.add("scale-0", "opacity-0");
-          }, 2000);
+        let id = el.id;
+        if (!id) {
+          id = cleanedText
+            ? cleanedText
+                .toLowerCase()
+                .normalize("NFD")
+                .replace(/[\u0300-\u036f]/g, "")
+                .replace(/[^a-z0-9]+/g, "-")
+                .replace(/(^-|-$)/g, "")
+            : `heading-${index}`;
+          if (!id) id = `heading-${index}`;
+          el.id = id;
         }
+
+        items.push({
+          id,
+          text: cleanedText,
+          level: el.tagName === "H2" ? 2 : 3,
+        });
       });
 
-      wrapper.appendChild(button);
-    });
-
-    // --- 1.3. PLATFORM GROUPING BAN ĐẦU ---
-    const children = Array.from(container.children);
-
-    // 1.3.1. Find H2 "Cách Sử Dụng"
-    const usageHeaderIndex = children.findIndex(
-      (el) =>
-        el.tagName === "H2" &&
-        (el.textContent?.includes("Cách Sử Dụng") ||
-          el.textContent?.includes("Cách sử dụng") ||
-          el.textContent?.toLowerCase().includes("how to use") ||
-          el.textContent?.toLowerCase().includes("kích hoạt") ||
-          el.textContent?.toLowerCase().includes("activation"))
-    );
-    if (usageHeaderIndex === -1) return;
-
-    // 1.3.2. Find next H2 to determine the bound
-    let nextHeaderIndex = children.findIndex((el, idx) => idx > usageHeaderIndex && el.tagName === "H2");
-    if (nextHeaderIndex === -1) nextHeaderIndex = children.length;
-
-    // 1.3.3. Remove existing wrappers to avoid duplicate nesting
-    const existingWrappers = container.querySelectorAll(".platform-wrapper-block");
-    if (existingWrappers.length > 0) {
-      existingWrappers.forEach((wrapper) => {
-        while (wrapper.firstChild) {
-          wrapper.parentNode?.insertBefore(wrapper.firstChild, wrapper);
-        }
-        wrapper.parentNode?.removeChild(wrapper);
+      // Chỉ cập nhật state headings khi thực sự thay đổi
+      setHeadings((prev) => {
+        if (JSON.stringify(prev) === JSON.stringify(items)) return prev;
+        return items;
       });
-    }
 
-    // Reload list of children after unpacking wrappers
-    const freshChildren = Array.from(container.children);
-    const freshNextHeaderIndex =
-      freshChildren.findIndex((el, idx) => idx > usageHeaderIndex && el.tagName === "H2") === -1
-        ? freshChildren.length
-        : freshChildren.findIndex((el, idx) => idx > usageHeaderIndex && el.tagName === "H2");
+      // --- 1.2. INJECT COPY BUTTONS ON PRE ELEMENTS WITH PREMIUM MICRO-UX ---
+      const preBlocks = container.querySelectorAll("pre");
+      preBlocks.forEach((pre) => {
+        if (pre.parentElement?.classList.contains("code-block-wrapper")) {
+          const buttonEl = pre.parentElement.querySelector(".copy-button") as HTMLElement | null;
+          if (buttonEl) {
+            buttonEl.setAttribute("data-lang", language);
+          }
+          const copyTextSpan = pre.parentElement.querySelector(".copy-text") as HTMLElement | null;
+          if (copyTextSpan && copyTextSpan.innerText !== "Copied!" && copyTextSpan.innerText !== "Đã chép!") {
+            copyTextSpan.innerText = language === "vi" ? "Sao chép" : "Copy";
+          }
+          return;
+        }
 
-    // 1.3.4. Group siblings between H2 "Cách Sử Dụng" and next H2
-    interface PlatformGroup {
-      targetPlatforms: string[];
-      elements: Element[];
-    }
-    const groups: PlatformGroup[] = [];
-    let currentGroup: PlatformGroup | null = null;
+        const wrapper = document.createElement("div");
+        wrapper.className = "code-block-wrapper relative group/wrapper my-4 w-full";
 
-    for (let i = usageHeaderIndex + 1; i < freshNextHeaderIndex; i++) {
-      const el = freshChildren[i];
+        pre.parentNode?.insertBefore(wrapper, pre);
+        wrapper.appendChild(pre);
 
-      if (
-        el.tagName === "H3" ||
-        (el.classList.contains("platform-wrapper-block") &&
-          (el.firstChild as Element | null)?.tagName === "H3")
-      ) {
-        // If it's wrapped or raw H3
-        const targetEl = el.tagName === "H3" ? el : (el.firstChild as Element);
-        const text = targetEl.textContent?.toLowerCase() || "";
-        const targetPlatforms: string[] = [];
-
-        if (text.includes("cursor")) targetPlatforms.push("cursor");
-        if (text.includes("windsurf")) targetPlatforms.push("windsurf");
-        if (text.includes("claude code") || text.includes("claude-code") || text.includes("claude"))
-          targetPlatforms.push("claude-code");
-        if (
-          text.includes("universal") ||
-          text.includes("mọi platform") ||
-          text.includes("chung") ||
-          text.includes("mọi agent")
-        )
-          targetPlatforms.push("universal");
-        if (text.includes("gemini")) targetPlatforms.push("gemini-cli");
-        if (text.includes("copilot")) targetPlatforms.push("copilot");
-        if (text.includes("openai") || text.includes("codex")) targetPlatforms.push("openai-codex");
-        if (text.includes("mcp")) targetPlatforms.push("mcp");
-
-        if (targetPlatforms.length === 0) {
-          targetPlatforms.push("universal");
-        } else {
-          // If none of the matched targetPlatforms are explicitly supported by this skill,
-          // then this block should also be treated as 'universal' so it remains visible.
-          const hasSupportedPlatform = targetPlatforms.some((p) => platforms.includes(p));
-          if (!hasSupportedPlatform && !targetPlatforms.includes("universal")) {
-            targetPlatforms.push("universal");
+        const codeEl = pre.querySelector("code");
+        let lang = "";
+        if (codeEl) {
+          const classList = Array.from(codeEl.classList);
+          const langClass = classList.find((c) => c.startsWith("language-"));
+          if (langClass) {
+            lang = langClass.replace("language-", "").toUpperCase();
           }
         }
 
-        currentGroup = { targetPlatforms, elements: [el] };
-        groups.push(currentGroup);
-      } else {
-        if (currentGroup) {
-          currentGroup.elements.push(el);
+        if (lang) {
+          const langLabel = document.createElement("div");
+          langLabel.className = "absolute top-3.5 left-4 px-2 py-0.5 rounded text-[10px] font-mono font-bold tracking-wider text-zinc-500 uppercase select-none pointer-events-none border border-white/5 bg-white/2";
+          langLabel.innerText = lang;
+          wrapper.appendChild(langLabel);
+          pre.classList.add("pt-12");
         } else {
-          currentGroup = { targetPlatforms: ["universal"], elements: [el] };
-          groups.push(currentGroup);
+          pre.classList.add("pt-10");
         }
-      }
-    }
 
-    // 1.3.5. Wrap each group's elements into a platform-wrapper-block
-    groups.forEach((group) => {
-      if (group.elements.length === 0) return;
-      const firstEl = group.elements[0];
+        const button = document.createElement("button");
+        button.type = "button";
+        button.setAttribute("aria-label", t("detail.copyCommand"));
+        button.setAttribute("data-lang", language);
+        button.className =
+          "copy-button absolute top-3 right-3 px-3 py-1.5 rounded-lg border border-white/10 " +
+          "bg-zinc-900/90 hover:bg-zinc-800 text-zinc-300 hover:text-white opacity-100 transition-all duration-300 " +
+          "flex items-center gap-1.5 shadow-sm cursor-pointer z-10 hover:border-emerald-500/50 hover:shadow-[0_0_12px_rgba(16,185,129,0.15)] " +
+          "active:scale-95 text-xs font-mono font-medium";
 
-      // If it is already wrapped in platform-wrapper-block, do not double wrap
-      if (firstEl.classList.contains("platform-wrapper-block")) return;
+        const btnText = document.createElement("span");
+        btnText.className = "copy-text select-none";
+        btnText.innerText = language === "vi" ? "Sao chép" : "Copy";
+        button.appendChild(btnText);
 
-      const wrapper = document.createElement("div");
-      wrapper.className = "platform-wrapper-block transition-all duration-300 w-full";
-      wrapper.setAttribute("data-platforms", group.targetPlatforms.join(" "));
+        const iconContainer = document.createElement("div");
+        iconContainer.className = "relative w-3 h-3 flex items-center justify-center shrink-0";
+        iconContainer.innerHTML = `
+          <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="copy-svg transition-all duration-300 transform scale-100 opacity-100" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+          <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="check-svg absolute transition-all duration-300 transform scale-0 opacity-0 text-emerald-400" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+        `;
+        button.appendChild(iconContainer);
 
-      firstEl.parentNode?.insertBefore(wrapper, firstEl);
-      group.elements.forEach((el) => {
-        wrapper.appendChild(el);
+        button.addEventListener("click", async () => {
+          const codeText = pre.querySelector("code")?.textContent || pre.innerText || "";
+          const copied = await copyToClipboard(codeText);
+          
+          if (copied) {
+            const copySvg = button.querySelector(".copy-svg");
+            const checkSvg = button.querySelector(".check-svg");
+
+            const currentLang = button.getAttribute("data-lang") || "vi";
+            btnText.innerText = currentLang === "vi" ? "Đã chép!" : "Copied!";
+            button.classList.add("border-emerald-500/50", "bg-emerald-950/20", "text-emerald-400");
+            button.classList.remove("border-white/10", "bg-zinc-900/90", "text-zinc-300", "hover:text-white");
+
+            copySvg?.classList.add("scale-0", "opacity-0");
+            copySvg?.classList.remove("scale-100", "opacity-100");
+
+            checkSvg?.classList.add("scale-100", "opacity-100");
+            checkSvg?.classList.remove("scale-0", "opacity-0");
+
+            setTimeout(() => {
+              const latestLang = button.getAttribute("data-lang") || "vi";
+              btnText.innerText = latestLang === "vi" ? "Sao chép" : "Copy";
+              button.classList.remove("border-emerald-500/50", "bg-emerald-950/20", "text-emerald-400");
+              button.classList.add("border-white/10", "bg-zinc-900/90", "text-zinc-300", "hover:text-white");
+
+              copySvg?.classList.remove("scale-0", "opacity-0");
+              copySvg?.classList.add("scale-100", "opacity-100");
+
+              checkSvg?.classList.remove("scale-100", "opacity-100");
+              checkSvg?.classList.add("scale-0", "opacity-0");
+            }, 2000);
+          }
+        });
+
+        wrapper.appendChild(button);
       });
+
+      // --- 1.3. PLATFORM GROUPING BAN ĐẦU ---
+      const children = Array.from(container.children);
+
+      const usageHeaderIndex = children.findIndex(
+        (el) =>
+          el.tagName === "H2" &&
+          (el.textContent?.includes("Cách Sử Dụng") ||
+            el.textContent?.includes("Cách sử dụng") ||
+            el.textContent?.toLowerCase().includes("how to use") ||
+            el.textContent?.toLowerCase().includes("kích hoạt") ||
+            el.textContent?.toLowerCase().includes("activation"))
+      );
+      
+      if (usageHeaderIndex !== -1) {
+        let nextHeaderIndex = children.findIndex((el, idx) => idx > usageHeaderIndex && el.tagName === "H2");
+        if (nextHeaderIndex === -1) nextHeaderIndex = children.length;
+
+        const existingWrappers = container.querySelectorAll(".platform-wrapper-block");
+        if (existingWrappers.length > 0) {
+          existingWrappers.forEach((wrapper) => {
+            while (wrapper.firstChild) {
+              wrapper.parentNode?.insertBefore(wrapper.firstChild, wrapper);
+            }
+            wrapper.parentNode?.removeChild(wrapper);
+          });
+        }
+
+        const freshChildren = Array.from(container.children);
+        const freshNextHeaderIndex =
+          freshChildren.findIndex((el, idx) => idx > usageHeaderIndex && el.tagName === "H2") === -1
+            ? freshChildren.length
+            : freshChildren.findIndex((el, idx) => idx > usageHeaderIndex && el.tagName === "H2");
+
+        interface PlatformGroup {
+          targetPlatforms: string[];
+          elements: Element[];
+        }
+        const groups: PlatformGroup[] = [];
+        let currentGroup: PlatformGroup | null = null;
+
+        for (let i = usageHeaderIndex + 1; i < freshNextHeaderIndex; i++) {
+          const el = freshChildren[i];
+
+          if (
+            el.tagName === "H3" ||
+            (el.classList.contains("platform-wrapper-block") &&
+              (el.firstChild as Element | null)?.tagName === "H3")
+          ) {
+            const targetEl = el.tagName === "H3" ? el : (el.firstChild as Element);
+            const text = targetEl.textContent?.toLowerCase() || "";
+            const targetPlatforms: string[] = [];
+
+            if (text.includes("cursor")) targetPlatforms.push("cursor");
+            if (text.includes("windsurf")) targetPlatforms.push("windsurf");
+            if (text.includes("claude code") || text.includes("claude-code") || text.includes("claude"))
+              targetPlatforms.push("claude-code");
+            if (
+              text.includes("universal") ||
+              text.includes("mọi platform") ||
+              text.includes("chung") ||
+              text.includes("mọi agent")
+            )
+              targetPlatforms.push("universal");
+            if (text.includes("gemini")) targetPlatforms.push("gemini-cli");
+            if (text.includes("copilot")) targetPlatforms.push("copilot");
+            if (text.includes("openai") || text.includes("codex")) targetPlatforms.push("openai-codex");
+            if (text.includes("mcp")) targetPlatforms.push("mcp");
+
+            if (targetPlatforms.length === 0) {
+              targetPlatforms.push("universal");
+            } else {
+              const hasSupportedPlatform = targetPlatforms.some((p) => platforms.includes(p));
+              if (!hasSupportedPlatform && !targetPlatforms.includes("universal")) {
+                targetPlatforms.push("universal");
+              }
+            }
+
+            currentGroup = { targetPlatforms, elements: [el] };
+            groups.push(currentGroup);
+          } else {
+            if (currentGroup) {
+              currentGroup.elements.push(el);
+            } else {
+              currentGroup = { targetPlatforms: ["universal"], elements: [el] };
+              groups.push(currentGroup);
+            }
+          }
+        }
+
+        groups.forEach((group) => {
+          if (group.elements.length === 0) return;
+          const firstEl = group.elements[0];
+
+          if (firstEl.classList.contains("platform-wrapper-block")) return;
+
+          const wrapper = document.createElement("div");
+          wrapper.className = "platform-wrapper-block transition-all duration-300 w-full";
+          wrapper.setAttribute("data-platforms", group.targetPlatforms.join(" "));
+
+          firstEl.parentNode?.insertBefore(wrapper, firstEl);
+          group.elements.forEach((el) => {
+            wrapper.appendChild(el);
+          });
+        });
+      }
+
+      // Tiếp tục lắng nghe đột biến
+      if (observer) {
+        observer.observe(container, {
+          childList: true,
+          subtree: true,
+          characterData: true,
+        });
+      }
+    };
+
+    observer = new MutationObserver(() => {
+      extractAndDecorate();
     });
-  }, [htmlContent, platforms, t, language]);
+
+    observer.observe(container, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+    });
+
+    extractAndDecorate();
+
+    return () => {
+      if (observer) {
+        observer.disconnect();
+      }
+    };
+  }, [htmlContent, language, containerMounted, platforms, t]);
 
   // NOTE: A previous revision of this file had a second `useEffect` here
   // that re-ran on every `htmlContent` change. It did two things:
@@ -819,7 +853,7 @@ export function SkillDetailClient({
               >
 
 
-                <MarkdownContent ref={containerRef} htmlContent={htmlContent} />
+                <MarkdownContent ref={setContainerRef} htmlContent={htmlContent} />
               </motion.div>
             </div>
 
